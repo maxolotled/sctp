@@ -342,6 +342,23 @@ function slugify(name) {
 	);
 }
 
+// Names the sheet spells differently from the game (and from data/rare-items.json).
+// Applied right after parsing, so these rows count as the existing items instead of
+// being imported again as new ones. Add to this when a typo turns up in the sheet.
+const NAME_FIXES = {
+	"Paint Theif": "Paint Thief",
+	"Attrunement: Photosynthesis": "Attunement: Photosynthesis",
+	"Attunemen: Water Breathing": "Attunement: Water Breathing",
+	"Autmn Bat": "Autumn Bat",
+	"S/more": "S'more",
+	"20 Vote Pointes": "20 Vote Points",
+	"Sexseven": "Sixseven",
+};
+function fixNames(entries) {
+	for (const e of entries) if (NAME_FIXES[e.name.trim()]) e.name = NAME_FIXES[e.name.trim()];
+	return entries;
+}
+
 function normKey(entry) {
 	return `${entry.name.trim().toLowerCase()}|${entry.category.trim().toLowerCase()}`;
 }
@@ -351,7 +368,7 @@ function normKey(entry) {
 function main() {
 	console.log("== Parsing OLD file (pipeline self-check) ==");
 	const oldExtract = path.join(os.tmpdir(), "sctp-xlsx-old");
-	const oldEntries = parseWorkbook(OLD_XLSX, oldExtract);
+	const oldEntries = fixNames(parseWorkbook(OLD_XLSX, oldExtract));
 	console.log(`Parsed ${oldEntries.length} rows from the old workbook.`);
 
 	const currentJson = JSON.parse(fs.readFileSync(RARE_ITEMS_JSON, "utf8"));
@@ -388,7 +405,7 @@ function main() {
 
 	console.log("\n== Parsing NEW file ==");
 	const newExtract = path.join(os.tmpdir(), "sctp-xlsx-new");
-	const newEntries = parseWorkbook(NEW_XLSX, newExtract);
+	const newEntries = fixNames(parseWorkbook(NEW_XLSX, newExtract));
 	console.log(`Parsed ${newEntries.length} rows from the new workbook.`);
 
 	const newOnly = [];

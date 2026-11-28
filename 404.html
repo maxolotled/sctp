@@ -47,7 +47,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.0/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.0/chart.umd.min.js" id="chartjs" defer></script>
 <style>
 	:root{
 		--bg:#101B14; --bg-rgb:16,27,20; --panel:#1B2A20; --panel-alt:#22332A; --line:#33453A;
@@ -349,7 +349,10 @@
 	"use strict";
 
 	var API_BASE = "https://snailcraft-trading-post.snailcraft-trading-post.workers.dev";
-	var DATA_URL = API_BASE + "/listings";
+	// ?lite=1: without the fields the site never reads, and with itemNameEn for
+	// names that are a translation (so the 4 MB language table isn't needed).
+	// Same URL as the search page, so going between them reuses one download.
+	var DATA_URL = API_BASE + "/listings?lite=1";
 	var SHARED_SHOPS_URL = API_BASE + "/shared-shops";
 
 	// The "Make image"/"Make card" buttons (Marketing-studio image generator) are admin-only.
@@ -375,7 +378,7 @@
 			window.prompt("Copy this link:", url);
 		});
 	});
-	var ITEM_LANG_URL = "/data/item-lang-table.json";
+	// (item-lang-table.json is no longer loaded: GET /listings?lite=1 carries itemNameEn)
 
 	function esc(s){
 		return String(s).replace(/[&<>"']/g, function(c){
@@ -566,28 +569,24 @@
 	function notMarketplacePost(r){ return !window.sctpBeta || !r.marketplace || r.marketplaceType === "auction"; }
 
 	// ---------------- shared: non-English name normalization ----------------
-	// Used by both the seller page and the item page — hoisted out of either
-	// so both can share one cached fetch of item-lang-table.json.
-	var itemLangIndex = {};
-
+	// The Worker sends itemNameEn on listings whose name is a known translation
+	// (GET /listings?lite=1). rememberEnglishNames() keeps those by baseItem +
+	// name (normalizeRow() drops extra fields), for both the seller and item page.
+	var englishNames = {};
+	function rememberEnglishNames(rows){
+		rows.forEach(function(r){
+			if(r.itemNameEn) englishNames[String(r.baseItem||"—") + "\n" + String(r.itemName||"")] = r.itemNameEn;
+		});
+		return rows;
+	}
 	function localizedNameToEnglish(baseItem, itemName){
-		var entry = itemLangIndex[baseItem];
-		if(!entry) return itemName;
-		if(entry.altSet.has(alphaOnly(itemName))) return entry.en;
-		return itemName;
+		return englishNames[String(baseItem||"—") + "\n" + String(itemName||"")] || itemName;
 	}
 
-	async function loadItemLangTable(){
-		try {
-			var res = await fetch(ITEM_LANG_URL + "?t=" + Date.now());
-			if(!res.ok) return;
-			var raw = await res.json();
-			var next = {};
-			Object.keys(raw).forEach(function(id){
-				next[id] = { en: raw[id].en, altSet: new Set(raw[id].alt) };
-			});
-			itemLangIndex = next;
-		} catch(e){}
+	// Chart.js loads with defer; a chart that's needed sooner waits for it.
+	function whenChartReady(fn){
+		if(window.Chart) return fn();
+		document.getElementById("chartjs").addEventListener("load", function(){ fn(); }, { once: true });
 	}
 
 	function normalizeRow(raw){
@@ -934,7 +933,7 @@
 		var listingsRaw = [], approved = [];
 		try {
 			var res = await fetch(DATA_URL);
-			listingsRaw = res.ok ? await res.json() : [];
+			listingsRaw = res.ok ? rememberEnglishNames(await res.json()) : [];
 		} catch(e){ listingsRaw = []; }
 
 		try {
@@ -942,7 +941,6 @@
 			approved = res2.ok ? await res2.json() : [];
 		} catch(e){ approved = []; }
 
-		await loadItemLangTable();
 		loadTextureCatalogs(renderTable); // fires off in parallel — re-renders once icons/links are ready, doesn't block the first render
 
 		listingsRaw = listingsRaw.filter(notMarketplacePost);
@@ -1554,6 +1552,7 @@
 		}
 
 		function renderSoldChart(data){
+			if(!window.Chart) return whenChartReady(function(){ renderSoldChart(data); });
 			var card = document.getElementById("soldChartCard");
 			if(!card || !data.soldTrend || data.soldTrend.length === 0) return;
 			card.hidden = false;
@@ -1591,6 +1590,7 @@
 		}
 
 		function renderGraphs(history){
+			if(!window.Chart) return whenChartReady(function(){ renderGraphs(history); });
 			lastHistory = history;
 
 			// Vanilla items are usually traded by the stack, so their price
@@ -1760,8 +1760,7 @@
 		// form currently for sale instead, each linking to its own real page
 		// (?name=..., handled by loadItem above) with its own real stats.
 		async function renderEnchantedBookDirectory(){
-			var listingsRaw = await fetch(DATA_URL).then(function(r){ return r.ok ? r.json() : []; }).catch(function(){ return []; });
-			await loadItemLangTable();
+			var listingsRaw = rememberEnglishNames(await fetch(DATA_URL).then(function(r){ return r.ok ? r.json() : []; }).catch(function(){ return []; }));
 
 			var byName = {}; // exact display name -> {name, count, worlds:Set}
 			listingsRaw.forEach(function(r){
@@ -1840,9 +1839,7 @@
 			document.title = catalogEntry.name + " — SC Trading Post";
 			renderSkeleton(catalogEntry);
 
-			await loadItemLangTable();
-
-			var listingsRaw = await fetch(DATA_URL).then(function(r){ return r.ok ? r.json() : []; }).catch(function(){ return []; });
+			var listingsRaw = rememberEnglishNames(await fetch(DATA_URL).then(function(r){ return r.ok ? r.json() : []; }).catch(function(){ return []; }));
 			listingsRaw = listingsRaw.filter(notMarketplacePost);
 			setAverages(listingsRaw);
 			var history;
@@ -1896,5 +1893,6 @@
 	}
 })();
 </script>
+<script src="/affiliation.js" defer></script>
 </body>
 </html>

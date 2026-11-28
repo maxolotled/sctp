@@ -31,19 +31,68 @@ public final class WebDataClient {
 
 	private WebDataClient() {}
 
+	// Every screen that shows listings asks for them, so one download is kept
+	// for LISTINGS_KEEP_MS (and while it's underway, everyone waits on that
+	// one) instead of fetching all of them again each time. ?lite=1 leaves out
+	// fields the mod never reads; the ETag means an unchanged list isn't sent again.
+	private static final long LISTINGS_KEEP_MS = 60_000;
+	private static CompletableFuture<List<Listing>> listings;
+	private static long listingsAt;
+	private static String listingsEtag;
+	private static List<Listing> listingsLast;
+
 	/**
 	 * Every current listing, minus marketplace posts (the marketplace was
 	 * removed; rares in an upcoming auction stay). Also refreshes
 	 * AveragePrices, which listing rows show instead of each shop's own price.
+	 * Each caller gets its own list.
 	 */
-	public static CompletableFuture<List<Listing>> fetchListings() {
-		CompletableFuture<List<Listing>> f = getJson(API_BASE + "/listings", new TypeToken<List<Listing>>() {}.getType());
-		return f.thenApply(all -> {
-			List<Listing> out = new java.util.ArrayList<>(all.size());
-			for (Listing l : all) if (!l.marketplace || "auction".equals(l.marketplaceType)) out.add(l);
-			AveragePrices.update(out);
-			return out;
-		});
+	public static synchronized CompletableFuture<List<Listing>> fetchListings() {
+		long now = System.currentTimeMillis();
+		boolean usable = listings != null && !listings.isCompletedExceptionally()
+				&& (!listings.isDone() || now - listingsAt < LISTINGS_KEEP_MS);
+		if (!usable) {
+			listingsAt = now;
+			listings = downloadListings();
+		}
+		return listings.thenApply(java.util.ArrayList::new);
+	}
+
+	private static CompletableFuture<List<Listing>> downloadListings() {
+		HttpRequest.Builder request = HttpRequest.newBuilder()
+				.uri(URI.create(API_BASE + "/listings?lite=1"))
+				.header("Accept-Encoding", "gzip")
+				.GET()
+				.timeout(Duration.ofSeconds(20));
+		final List<Listing> last = listingsLast;
+		if (listingsEtag != null && last != null) request.header("If-None-Match", listingsEtag);
+		return CLIENT.sendAsync(request.build(), HttpResponse.BodyHandlers.ofByteArray())
+				.thenApply(response -> {
+					if (response.statusCode() == 304 && last != null) return last;
+					if (response.statusCode() != 200) throw new RuntimeException("HTTP " + response.statusCode() + " for /listings");
+					List<Listing> all = GSON.fromJson(bodyText(response), new TypeToken<List<Listing>>() {}.getType());
+					List<Listing> out = new java.util.ArrayList<>(all.size());
+					for (Listing l : all) if (!l.marketplace || "auction".equals(l.marketplaceType)) out.add(l);
+					AveragePrices.update(out);
+					synchronized (WebDataClient.class) {
+						listingsEtag = response.headers().firstValue("ETag").orElse(null);
+						listingsLast = out;
+					}
+					return out;
+				});
+	}
+
+	/** The response as text, unpacking it when the server sent it gzipped. */
+	private static String bodyText(HttpResponse<byte[]> response) {
+		byte[] body = response.body();
+		if (response.headers().firstValue("Content-Encoding").map(e -> e.equalsIgnoreCase("gzip")).orElse(false)) {
+			try (java.util.zip.GZIPInputStream in = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(body))) {
+				body = in.readAllBytes();
+			} catch (java.io.IOException e) {
+				throw new java.io.UncheckedIOException(e);
+			}
+		}
+		return new String(body, StandardCharsets.UTF_8);
 	}
 
 	/**
@@ -112,13 +161,14 @@ public final class WebDataClient {
 	private static <T> CompletableFuture<T> getJson(String url, java.lang.reflect.Type type) {
 		HttpRequest request = HttpRequest.newBuilder()
 				.uri(URI.create(url))
+				.header("Accept-Encoding", "gzip")
 				.GET()
 				.timeout(Duration.ofSeconds(15))
 				.build();
-		return CLIENT.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+		return CLIENT.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray())
 				.thenApply(response -> {
 					if (response.statusCode() != 200) throw new RuntimeException("HTTP " + response.statusCode() + " for " + url);
-					return (T) GSON.fromJson(response.body(), type);
+					return (T) GSON.fromJson(bodyText(response), type);
 				});
 	}
 }

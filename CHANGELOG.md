@@ -11,11 +11,13 @@ The Snailcraft admins required us to remove live shop prices, the watchlist's jo
 - **Messages from SCTP:** the mod can show a popup the first time you join after we post something important.
 - **Trick-or-treater cooldowns:** the Trick-or-treater now shows its cooldown like the other items with one.
 - **Quest panel colours:** quest lines keep their own colours and obfuscated text, also when a line is split into a label and a value.
+- **Faster listings:** the listings download is about 10 times smaller (it's now compressed and leaves out what the mod doesn't use), and opening several screens in a row reuses one download instead of fetching everything again.
 
 ### Website
 - **Average prices instead of live ones:** listings in search and on item and seller pages show the item's average price per item instead of the shop's own price. The **i** next to it explains why and links to our statement.
 - **Marketplace removed:** the marketplace page now explains why it's gone, and marketplace posts no longer show between shop listings.
 - **Our statement:** [sctp.nl/statement](https://sctp.nl/statement).
+- **Faster loading:** search, seller and item pages download less (a lighter listings list, no more 4 MB name table, the Excel reader only when you import a file) and the search page stops refreshing in tabs you're not looking at.
 
 ## 3.0 (mod 3.0)
 

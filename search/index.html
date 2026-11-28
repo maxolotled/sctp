@@ -7,8 +7,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="/site-nav.js" defer></script>
 <script src="/beta.js"></script>
 <script src="/avg-price.js"></script>
@@ -1469,10 +1467,12 @@
 	// ?mapart=1 adds one pseudo-listing per mapart gallery piece (see worker.js getMapartGalleryRows).
 	// Flip to true at launch to bring the mapart gallery rows (and their links into /mapart/) back.
 	var MAPART_LAUNCHED = false;
-	var DATA_URL = API_BASE + "/listings" + (MAPART_LAUNCHED ? "?mapart=1" : "");
+	// ?lite=1: without the fields the site never reads, and with itemNameEn for
+	// names that are a translation (so the 4 MB language table isn't needed).
+	var DATA_URL = API_BASE + "/listings?lite=1" + (MAPART_LAUNCHED ? "&mapart=1" : "");
 	var SHARED_SHOPS_URL = API_BASE + "/shared-shops";
 	var RARE_ITEMS_URL = API_BASE + "/rare-items";
-	var ITEM_LANG_URL = "/data/item-lang-table.json";
+	// (item-lang-table.json is no longer loaded: GET /listings?lite=1 carries itemNameEn)
 	var VANILLA_ITEMS_URL = "/data/vanilla-items.json";
 	var RARE_ITEMS_CATALOG_URL = "/data/rare-items.json";
 	var API_KEY = "JjabYIfRtghvBJNoy6857TFVHbjknlMOi6754E5dcfvhgBHNI6b564"; // only used for manual upload / reports / requests, see notes in each modal
@@ -1531,43 +1531,7 @@
 		}
 	}
 
-	// baseItem -> { en: "English Name", altSet: Set of alphaOnly non-English
-	// official-translation names for that item }. Built from a static table
-	// generated offline from Minecraft's actual language files (see
-	// item-lang-table.json) — never touched at runtime.
-	var itemLangIndex = {};
 
-	// Only rewrites a name when it's an exact match for a KNOWN non-English
-	// official translation of that exact baseItem — a name we don't recognize
-	// (a real custom/renamed item, or a language we have no data for) is
-	// always left completely untouched. Display-only: never changes r.itemName
-	// itself, so rowKey()/report matching against the server's stored data is
-	// never affected by this.
-	function localizedNameToEnglish(baseItem, itemName){
-		var entry = itemLangIndex[baseItem];
-		if(!entry) return itemName;
-		if(entry.altSet.has(alphaOnly(itemName))) return entry.en;
-		return itemName;
-	}
-
-	async function loadItemLangTable(){
-		try {
-			var res = await fetch(ITEM_LANG_URL + "?t=" + Date.now());
-			if(!res.ok) return;
-			var raw = await res.json();
-			var next = {};
-			Object.keys(raw).forEach(function(id){
-				next[id] = { en: raw[id].en, altSet: new Set(raw[id].alt) };
-			});
-			itemLangIndex = next;
-		} catch(e){
-			// leave itemLangIndex as whatever it already was — normalization
-			// just becomes a no-op for anything not already covered.
-		}
-	}
-	// Kicked off immediately (once) so loadListings() below can await the same
-	// in-flight fetch instead of re-fetching on every 2-minute data refresh.
-	var itemLangReady = loadItemLangTable();
 
 	async function loadRareLists(){
 		var sets = await fetchRareNameSets();
@@ -1699,8 +1663,7 @@
 		// everywhere on the site. itemName itself is left exactly as uploaded —
 		// rowKey() (used for report matching) and everything else that has to
 		// agree with what's actually stored server-side keeps reading that.
-		await itemLangReady;
-		allListings.forEach(function(r){ r.itemNameDisplay = localizedNameToEnglish(r.baseItem, r.itemName); });
+		allListings.forEach(function(r){ r.itemNameDisplay = r.itemNameEn || r.itemName; });
 
 		// Beta mode (beta.js): the marketplace was removed (see /statement/), so its
 		// posts no longer show here. Rares in an upcoming auction ride on the same flag and stay.
@@ -2455,10 +2418,33 @@
 		document.getElementById("uploadBackdrop").classList.remove("open");
 	}
 
+	// The CSV and Excel readers are big, so they only load when someone imports a file.
+	var scriptLoads = {};
+	function loadScriptOnce(src){
+		if(!scriptLoads[src]) scriptLoads[src] = new Promise(function(resolve, reject){
+			var s = document.createElement("script");
+			s.src = src; s.onload = resolve;
+			s.onerror = function(){ delete scriptLoads[src]; reject(new Error("load failed")); };
+			document.head.appendChild(s);
+		});
+		return scriptLoads[src];
+	}
+	var PAPAPARSE_SRC = "https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js";
+	var XLSX_SRC = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+
 	function handleFile(file){
 		var statusEl = document.getElementById("fileStatus");
 		statusEl.className = "file-status";
 		statusEl.textContent = "Reading "+file.name+"…";
+		var name0 = file.name.toLowerCase();
+		var lib = name0.endsWith(".csv") ? PAPAPARSE_SRC : name0.endsWith(".xlsx") ? XLSX_SRC : null;
+		if(lib && !scriptLoads[lib + ":ok"]){
+			loadScriptOnce(lib).then(function(){ scriptLoads[lib + ":ok"] = true; handleFile(file); }, function(){
+				statusEl.className = "file-status err";
+				statusEl.textContent = "Couldn't load the file reader. Check your connection and try again.";
+			});
+			return;
+		}
 
 		var name = file.name.toLowerCase();
 		if(name.endsWith(".csv")){
@@ -3100,7 +3086,13 @@
 	document.getElementById("exportBtn").addEventListener("click", exportFilteredCsv);
 
 	loadListings();
-	setInterval(loadListings, 2 * 60 * 1000); // data updates on its own now — pick it up without a manual refresh
+	// data updates on its own now — pick it up without a manual refresh, but not
+	// in a background tab: that catches up as soon as it's shown again.
+	var missedRefresh = false;
+	setInterval(function(){ if(document.hidden) missedRefresh = true; else loadListings(); }, 2 * 60 * 1000);
+	document.addEventListener("visibilitychange", function(){
+		if(!document.hidden && missedRefresh){ missedRefresh = false; loadListings(); }
+	});
 	loadRareLists();
 	loadTextureCatalogs();
 
@@ -3224,5 +3216,6 @@
 	label();
 })();
 </script>
+<script src="/affiliation.js" defer></script>
 </body>
 </html>

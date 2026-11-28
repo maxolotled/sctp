@@ -1513,8 +1513,173 @@ async function handleGetSellerPrimaryWorld(request, env, ctx) {
 	});
 }
 
+// ---- GET /listings ----
+// Every listing, for the site, the mod and anything else. Building it reads the
+// whole listings table, so it's built once for everyone and kept in R2
+// (cache/listings-<variant>.json), not once per Cloudflare data centre:
+//   - an R2 copy younger than LISTINGS_FRESH_MS is used as is;
+//   - one up to LISTINGS_STALE_MS old is used while a new one is built behind it;
+//   - anything older (or none) is built right away.
+// Variants: "full" is plain /listings, exactly as it's always been (old mods and
+// every other consumer). ?lite=1 (the site and mod 3.1+) leaves out what they
+// never read (rowKey, missingStreak, mapId, false flags) and adds itemNameEn
+// when a name is a known translation (so the site needn't download the 4 MB
+// language table). ?mapart=1 adds the mapart gallery rows to either.
+// Each variant has an ETag (a hash of it), so an unchanged copy is a 304.
+const LISTINGS_FRESH_MS = 60 * 1000;
+const LISTINGS_STALE_MS = 3 * 60 * 1000;
+const LISTINGS_EDGE_TTL_SECONDS = 60;
+let listingsBuilding = null; // this isolate's build in progress, so it never runs twice at once
+
+function listingsVariant(url) {
+	return (url.searchParams.get("lite") === "1" ? "lite" : "full") + (url.searchParams.get("mapart") === "1" ? "-mapart" : "");
+}
+
+/** Answers a conditional request with 304 when its ETag still matches. */
+function notModified(request, res) {
+	const want = request.headers.get("If-None-Match");
+	const etag = res.headers.get("ETag");
+	if (!want || !etag || !want.split(",").map((s) => s.trim().replace(/^W\//, "")).includes(etag)) return null;
+	const headers = new Headers(res.headers);
+	headers.delete("Content-Length");
+	return new Response(null, { status: 304, headers });
+}
+
 async function handleGetListings(request, env, ctx) {
-	return cachedGet(request, ctx, CACHE_TTL_SECONDS, async () => {
+	const url = new URL(request.url);
+	const variant = listingsVariant(url);
+	const cache = caches.default;
+	const cacheUrl = new URL(url);
+	cacheUrl.searchParams.set("__ce", CACHE_EPOCH);
+	const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
+
+	let res = await cache.match(cacheKey);
+	if (!res) {
+		let stored = null;
+		try { stored = await listingsFromStore(env, ctx, variant); } catch (e) { console.error("listings store", e); }
+		if (!stored) return listingsDirect(env, variant); // R2 trouble: build this one straight from D1, like before
+		res = new Response(stored.body, {
+			headers: { "Content-Type": "application/json", ...corsHeaders(), "Cache-Control": `public, max-age=${LISTINGS_EDGE_TTL_SECONDS}`, ETag: stored.etag },
+		});
+		ctx.waitUntil(cache.put(cacheKey, res.clone()));
+	}
+	return notModified(request, res) || res;
+}
+
+/** One variant built straight from D1 without R2 (only when R2 fails). */
+async function listingsDirect(env, variant) {
+	let rows = await getAllListingRows(env);
+	if (variant.endsWith("-mapart")) rows = rows.concat(await getMapartGalleryRows(env));
+	if (variant.startsWith("lite")) {
+		const english = await englishNameLookup();
+		rows = rows.map((r) => liteListingRow(r, english));
+	}
+	const res = json(rows);
+	res.headers.set("Cache-Control", `public, max-age=${LISTINGS_EDGE_TTL_SECONDS}`);
+	return res;
+}
+
+/** { body, etag } of one variant: from R2 when it's recent enough, otherwise freshly built. */
+async function listingsFromStore(env, ctx, variant) {
+	const obj = await env.SNAPSHOTS.get(`cache/listings-${variant}.json`).catch(() => null);
+	const meta = (obj && obj.customMetadata) || {};
+	const age = Date.now() - (Number(meta.builtAt) || 0);
+	if (obj && meta.etag && age < LISTINGS_STALE_MS) {
+		if (age >= LISTINGS_FRESH_MS) ctx.waitUntil(buildListingsOnce(env).catch((e) => console.error("listings build", e)));
+		return { body: obj.body, etag: meta.etag };
+	}
+	if (obj) await obj.body.cancel().catch(() => {});
+	const etags = await buildListingsOnce(env);
+	const fresh = await env.SNAPSHOTS.get(`cache/listings-${variant}.json`);
+	return { body: fresh.body, etag: etags[variant] };
+}
+
+function buildListingsOnce(env) {
+	if (!listingsBuilding) listingsBuilding = buildListings(env).finally(() => { listingsBuilding = null; });
+	return listingsBuilding;
+}
+
+/**
+ * Builds every variant and stores them in R2, one at a time (a variant is up
+ * to ~13 MB, so they're not all kept in memory). Returns { variant: etag }.
+ */
+async function buildListings(env) {
+	let rows = await getAllListingRows(env);
+	const gallery = await getMapartGalleryRows(env);
+	const english = await englishNameLookup();
+	const builtAt = String(Date.now());
+	const enc = new TextEncoder();
+	const etags = {};
+	const store = async (variant, bytes) => {
+		const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+		const etag = '"' + [...hash.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("") + '"';
+		await env.SNAPSHOTS.put(`cache/listings-${variant}.json`, bytes, {
+			httpMetadata: { contentType: "application/json" }, customMetadata: { builtAt, etag },
+		});
+		etags[variant] = etag;
+	};
+	// "[a,b]" + [g] -> "[a,b,g]", the same bytes as JSON.stringify(rows.concat(extra))
+	const withExtra = (bytes, rowCount, extra) => {
+		if (!extra.length) return bytes;
+		const more = enc.encode(JSON.stringify(extra));
+		if (!rowCount) return more;
+		const out = new Uint8Array(bytes.length + more.length - 1);
+		out.set(bytes.subarray(0, bytes.length - 1));
+		out[bytes.length - 1] = 44; // ","
+		out.set(more.subarray(1), bytes.length);
+		return out;
+	};
+
+	const count = rows.length;
+	let bytes = enc.encode(JSON.stringify(rows));
+	await store("full", bytes);
+	await store("full-mapart", withExtra(bytes, count, gallery));
+	rows = rows.map((r) => liteListingRow(r, english));
+	bytes = enc.encode(JSON.stringify(rows));
+	rows = null;
+	await store("lite", bytes);
+	await store("lite-mapart", withExtra(bytes, count, gallery.map((r) => liteListingRow(r, english))));
+	return etags;
+}
+
+/** A listing row for ?lite=1: without what the site and mod never read, plus itemNameEn. */
+function liteListingRow(r, english) {
+	const o = {};
+	for (const k in r) {
+		if (k === "rowKey" || k === "missingStreak" || k === "mapId") continue;
+		if (r[k] === false) continue; // flags are only sent when true
+		o[k] = r[k];
+	}
+	const en = english(r.baseItem, r.itemName);
+	if (en && en !== r.itemName) o.itemNameEn = en;
+	return o;
+}
+
+// The English name for a known translation of an item's name (from
+// /data/item-lang-table.json, the same table the site used to download), else null.
+let englishLangCache = null; // { at, sets: Map(baseItem -> Set), en: { baseItem: name } }
+async function englishNameLookup() {
+	if (!englishLangCache || Date.now() - englishLangCache.at > 6 * 3600 * 1000) {
+		try {
+			const res = await fetch(ITEM_LANG_TABLE_URL);
+			if (res.ok) {
+				const table = await res.json();
+				const sets = new Map(), en = {};
+				for (const baseItem in table) { sets.set(baseItem, new Set(table[baseItem].alt)); en[baseItem] = table[baseItem].en; }
+				englishLangCache = { at: Date.now(), sets, en };
+			}
+		} catch (e) { /* keep the old table, or none */ }
+	}
+	const c = englishLangCache;
+	return (baseItem, itemName) => {
+		const set = c && c.sets.get(baseItem);
+		return set && set.has(alphaOnly(itemName)) ? c.en[baseItem] : null;
+	};
+}
+
+/** Shop listings (minus blocked sellers), marketplace posts and auction lots: plain /listings without the gallery. */
+async function getAllListingRows(env) {
+	{
 		// Defense-in-depth: handleUploadListings already refuses new rows from
 		// a blocked seller, but this excludes anything already stored from
 		// before a block was added too, so a block takes effect immediately.
@@ -1532,16 +1697,14 @@ async function handleGetListings(request, env, ctx) {
 		// shop stock (e.g. the /list build-planner) can filter them back out.
 		const marketplaceRows = await getActiveMarketplaceRows(env);
 		// ?mapart=1 (the website's listings table) also adds one row per
-		// catalogued mapart. The mod and every other consumer call plain
-		// /listings and never see them, so nothing mistakes a gallery piece
-		// for real shop stock.
-		const wantGallery = new URL(request.url).searchParams.get("mapart") === "1";
-		const galleryRows = wantGallery ? await getMapartGalleryRows(env) : [];
+		// catalogued mapart (buildListings' "-mapart" variants). The mod and
+		// every other consumer call plain /listings and never see them, so
+		// nothing mistakes a gallery piece for real shop stock.
 		// Rares entered in an upcoming or running auction, tagged like marketplace
 		// posts (marketplaceType "auction"), so they show up wherever those do.
 		const auctionRows = await getAuctionLotRows(env).catch(() => []);
-		return shopRows.concat(marketplaceRows, auctionRows, galleryRows);
-	});
+		return shopRows.concat(marketplaceRows, auctionRows);
+	}
 }
 
 // ---------------- marketplace ----------------
@@ -3637,12 +3800,90 @@ async function handleGetItemStats(request, env, ctx) {
 // Public — world-wide economy trend (from itemDailyStats/sellerItemDailyStats,
 // both already seller-anonymous at this aggregation level) plus a top-selling
 // items list. "Top selling" counts confirmed sales — see detectConfirmedSales.
+// Days this many days back (and older) count as final: the daily cron adds them
+// up once (freezeWorldStats) and /stats/world only adds up the days after that
+// live. Sales reported a day late still land in an unfrozen day.
+const STATS_FROZEN_LAG_DAYS = 2;
+
+function statsFreezeCutoff(now = Date.now()) {
+	return new Date(now - STATS_FROZEN_LAG_DAYS * 86400000).toISOString().slice(0, 10);
+}
+
+// The same totals handleGetWorldStats' full queries make, for every day up to
+// the cutoff, kept in worldStatsDays / worldSellerDays / worldItemSold. Runs
+// with the daily cron; replaces what was there in one go.
+async function freezeWorldStats(env) {
+	const through = statsFreezeCutoff();
+	await env.DB.batch([
+		env.DB.prepare("DELETE FROM worldStatsDays"),
+		env.DB.prepare(
+			`INSERT INTO worldStatsDays (world, date, listings, stock, distinctItems)
+			 SELECT world, date, SUM(listingCount), SUM(totalStock), COUNT(DISTINCT itemKey)
+			 FROM itemDailyStats WHERE date <= ? GROUP BY world, date`
+		).bind(through),
+		env.DB.prepare("DELETE FROM worldSellerDays"),
+		env.DB.prepare(
+			`INSERT INTO worldSellerDays (world, date, sellers)
+			 SELECT world, date, COUNT(DISTINCT sellerKey) FROM sellerItemDailyStats WHERE date <= ? GROUP BY world, date`
+		).bind(through),
+		env.DB.prepare("DELETE FROM worldItemSold"),
+		env.DB.prepare(
+			`INSERT INTO worldItemSold (world, itemKey, itemName, totalSold)
+			 SELECT world, itemKey, itemName, SUM(confirmedSold) FROM sellerItemDailyStats
+			 WHERE date <= ? GROUP BY world, itemKey HAVING SUM(confirmedSold) > 0`
+		).bind(through),
+		env.DB.prepare("INSERT OR REPLACE INTO statsFrozen (id, through, frozenAt) VALUES (1, ?, ?)").bind(through, new Date().toISOString()),
+	]);
+}
+
+// /stats/world from the frozen totals plus the days after them, added up live
+// (the (world, date) indexes keep those to a few days of rows). Same response
+// as the full queries.
+async function worldStatsFromFrozen(env, world, through) {
+	const [days, sellerDays, sold, liveDays, liveSellers, liveSold] = (await env.DB.batch([
+		env.DB.prepare("SELECT date, listings, stock, distinctItems FROM worldStatsDays WHERE world = ? ORDER BY date").bind(world),
+		env.DB.prepare("SELECT date, sellers FROM worldSellerDays WHERE world = ?").bind(world),
+		env.DB.prepare("SELECT itemKey, itemName, totalSold FROM worldItemSold WHERE world = ?").bind(world),
+		env.DB.prepare(
+			`SELECT date, SUM(listingCount) as listings, SUM(totalStock) as stock, COUNT(DISTINCT itemKey) as distinctItems
+			 FROM itemDailyStats WHERE world = ? AND date > ? GROUP BY date ORDER BY date`
+		).bind(world, through),
+		env.DB.prepare(
+			"SELECT date, COUNT(DISTINCT sellerKey) as sellers FROM sellerItemDailyStats WHERE world = ? AND date > ? GROUP BY date"
+		).bind(world, through),
+		env.DB.prepare(
+			`SELECT itemKey, itemName, SUM(confirmedSold) as totalSold
+			 FROM sellerItemDailyStats WHERE world = ? AND date > ? GROUP BY itemKey`
+		).bind(world, through),
+	])).map((r) => r.results);
+
+	const sellersByDate = new Map(sellerDays.concat(liveSellers).map((r) => [r.date, r.sellers]));
+	const trend = days.concat(liveDays).map((r) => ({
+		date: r.date, listings: r.listings, stock: r.stock,
+		distinctItems: r.distinctItems, sellers: sellersByDate.get(r.date) || 0,
+	}));
+
+	const byItem = new Map();
+	for (const r of sold.concat(liveSold)) {
+		const had = byItem.get(r.itemKey);
+		if (had) had.totalSold += r.totalSold || 0;
+		else byItem.set(r.itemKey, { itemKey: r.itemKey, itemName: r.itemName, totalSold: r.totalSold || 0 });
+	}
+	const topSellingItems = [...byItem.values()].filter((r) => r.totalSold > 0).sort((a, b) => b.totalSold - a.totalSold);
+
+	return { world, latest: trend.length ? trend[trend.length - 1] : null, trend, topSellingItems, salesSince: SALES_TRACKING_SINCE };
+}
+
 async function handleGetWorldStats(request, env, ctx) {
 	const url = new URL(request.url);
 	const world = url.searchParams.get("world");
 	if (world !== "Firefly" && world !== "Honeybee") return json({ error: "world must be 'Firefly' or 'Honeybee'" }, 400);
 
 	return cachedGet(request, ctx, HISTORY_CACHE_TTL_SECONDS, async () => {
+		const frozen = await env.DB.prepare("SELECT through FROM statsFrozen WHERE id = 1").first().catch(() => null);
+		if (frozen) return worldStatsFromFrozen(env, world, frozen.through);
+
+		// Nothing frozen yet (freezeWorldStats runs with the daily cron): add up every day.
 		const { results: dailyRows } = await env.DB.prepare(
 			`SELECT date, SUM(listingCount) as listings, SUM(totalStock) as stock, COUNT(DISTINCT itemKey) as distinctItems
 			 FROM itemDailyStats WHERE world = ? GROUP BY date ORDER BY date`
@@ -3772,7 +4013,7 @@ async function handleAdminSnapshots(request, env) {
 	}
 
 	const listed = await env.SNAPSHOTS.list();
-	const dates = listed.objects.map((o) => o.key.replace(/\.json$/, "")).sort();
+	const dates = listed.objects.filter((o) => !o.key.startsWith("cache/")).map((o) => o.key.replace(/\.json$/, "")).sort(); // cache/: GET /listings' own copies
 	return json({ dates });
 }
 
@@ -8306,7 +8547,10 @@ function santaEntryPublic(e, full) {
 		wishlist: santaParse(e.wishlist, []), about: e.about || "", createdAt: e.createdAt, updatedAt: e.updatedAt,
 		confirmedAt: e.confirmedAt || null,
 	};
-	if (full) { out.revealToken = e.revealToken; out.addedBy = e.addedBy || null; }
+	if (full) {
+		out.revealToken = e.revealToken; out.addedBy = e.addedBy || null;
+		out.dmCheckAt = e.dmCheckAt || null; out.dmAssignedAt = e.dmAssignedAt || null;
+	}
 	return out;
 }
 
@@ -8729,6 +8973,53 @@ async function santaAdminEvent(env, body) {
 	return ev;
 }
 
+// ---- the Secret Santa Discord bot ----
+// A bot run on an admin's own computer (santa-bot/, not in the repo) that DMs
+// players their check-in or "your recipient has been assigned" message. It
+// signs in with the SANTA_BOT_SECRET Worker secret, nothing else.
+const SANTA_DM_TYPES = { check: "dmCheckAt", assigned: "dmAssignedAt" };
+
+// GET /secret-santa/bot/entries: the current event's players, with whether
+// they've been given someone and which messages they've been sent.
+async function handleSantaBotEntries(request, env) {
+	if (!isAuthorized(request, env.SANTA_BOT_SECRET)) return json({ error: "Unauthorized" }, 401);
+	const ev = await santaCurrentEvent(env);
+	if (!ev) return json({ event: null, entries: [] });
+	const { entries, gifts } = await santaLoad(env, ev.id);
+	const givers = new Set(gifts.map((g) => g.giverId));
+	return json({
+		event: { id: ev.id, phase: santaPhase(ev) },
+		entries: entries.map((e) => ({
+			id: e.id, mcUsername: e.mcUsername, discord: e.discord || "", revealToken: e.revealToken,
+			confirmedAt: e.confirmedAt || null, assigned: givers.has(e.id),
+			dmCheckAt: e.dmCheckAt || null, dmAssignedAt: e.dmAssignedAt || null,
+			discordId: e.discordId || null, discordIdFor: e.discordIdFor || null,
+		})),
+	});
+}
+
+// POST /secret-santa/bot/mark {id, type: "check"|"assigned", discordId?}
+// Records that this message reached them (sent by the bot, or done by hand
+// when discordId is left out). A discordId is remembered for next time.
+async function handleSantaBotMark(request, env) {
+	if (!isAuthorized(request, env.SANTA_BOT_SECRET)) return json({ error: "Unauthorized" }, 401);
+	let body;
+	try { body = await request.json(); } catch (e) { return json({ error: "Invalid JSON body" }, 400); }
+	const col = SANTA_DM_TYPES[body.type];
+	if (!col) return json({ error: "type must be check or assigned" }, 400);
+	const ev = await santaCurrentEvent(env);
+	const e = ev && await env.DB.prepare("SELECT id, discord FROM santaEntries WHERE id = ? AND eventId = ?").bind(String(body.id || ""), ev.id).first();
+	if (!e) return json({ error: "Entry not found" }, 404);
+	const now = new Date().toISOString();
+	if (body.discordId != null) {
+		if (!/^\d{15,21}$/.test(String(body.discordId))) return json({ error: "Invalid Discord user ID" }, 400);
+		await env.DB.prepare(`UPDATE santaEntries SET ${col} = ?, discordId = ?, discordIdFor = ? WHERE id = ?`).bind(now, String(body.discordId), e.discord || "", e.id).run();
+	} else {
+		await env.DB.prepare(`UPDATE santaEntries SET ${col} = ? WHERE id = ?`).bind(now, e.id).run();
+	}
+	return json({ ok: true, at: now });
+}
+
 async function handleSantaAdminState(request, env) {
 	const auth = await requireAdminAuth(request, env, "secretSanta");
 	if (!auth.ok) return auth.response;
@@ -8832,9 +9123,9 @@ async function handleSantaAdminEntry(request, env) {
 	}
 	if (sameName) return json({ error: `${mcUsername} is already signed up.` }, 409);
 	await env.DB.prepare(
-		`INSERT INTO santaEntries (id, eventId, mcUsername, accountId, mcVerified, discord, category, excludes, wishlist, about, revealToken, addedBy, createdAt, updatedAt)
-		 VALUES (?, ?, ?, NULL, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-	).bind(newId(), ev.id, mcUsername, v.discord, v.category, JSON.stringify(v.excludes), JSON.stringify(v.wishlist), v.about, newToken(), auth.admin.username, now, now).run();
+		`INSERT INTO santaEntries (id, eventId, mcUsername, accountId, mcVerified, discord, category, excludes, wishlist, about, revealToken, addedBy, createdAt, updatedAt, confirmedAt)
+		 VALUES (?, ?, ?, NULL, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	).bind(newId(), ev.id, mcUsername, v.discord, v.category, JSON.stringify(v.excludes), JSON.stringify(v.wishlist), v.about, newToken(), auth.admin.username, now, now, now).run(); // a fresh entry counts as confirmed
 	return json({ ok: true });
 }
 
@@ -8874,6 +9165,8 @@ async function handleSantaAdminGenerate(request, env) {
 				sql: "INSERT INTO santaGifts (eventId, pool, giverId, recipientId, status, statusUpdatedAt) VALUES (?, ?, ?, ?, ?, ?)",
 				args: [ev.id, pool, a.id, b.id, prev ? prev.status : "unsubmitted", prev ? prev.statusUpdatedAt : null],
 			});
+			// new pairs: their "your recipient has been assigned" DM is unsent again
+			stmts.push({ sql: "UPDATE santaEntries SET dmAssignedAt = NULL WHERE id = ?", args: [a.id] });
 		}
 	}
 	// Making pairs closes sign-ups.
@@ -9044,6 +9337,8 @@ const ROUTES = [
 	["POST", "/secret-santa/withdraw", handleSantaWithdraw],
 	["GET", "/secret-santa/reveal", handleSantaReveal],
 	["POST", "/secret-santa/update", handleSantaUpdate],
+	["GET", "/secret-santa/bot/entries", handleSantaBotEntries],
+	["POST", "/secret-santa/bot/mark", handleSantaBotMark],
 	["GET", "/secret-santa/admin/state", handleSantaAdminState],
 	["POST", "/secret-santa/admin/event", handleSantaAdminEvent],
 	["POST", "/secret-santa/admin/entry", handleSantaAdminEntry],
@@ -9186,5 +9481,6 @@ export default {
 		ctx.waitUntil(expireOldMarketplaceListings(env));
 		ctx.waitUntil(expireOldMarketplaceJobs(env));
 		ctx.waitUntil(removeStaleListings(env));
+		ctx.waitUntil(freezeWorldStats(env).catch((e) => console.error("freezeWorldStats", e)));
 	},
 };

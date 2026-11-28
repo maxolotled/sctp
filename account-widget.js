@@ -88,8 +88,8 @@
 		var canRunAuctions = session.isHeadAdmin || (session.permissions && session.permissions.indexOf("auctions") !== -1);
 		var html = '<a href="/s/' + encodeURIComponent((session.mcUsername || session.username || "").replace(/^\./, "")) + '">My Profile</a>';
 		// beta mode: the marketplace was removed, so no Notifications / My Marketplace (see /beta.js)
-		if (!window.sctpBeta) html += '<a href="/marketplace/#notifications">Notifications<span class="acct-badge" id="acctMenuBadge" hidden></span></a>';
-		if (!window.sctpBeta) html += '<a href="/marketplace/#mine">My Marketplace</a>';
+		if (window.sctpBeta === false) html += '<a href="/marketplace/#notifications">Notifications<span class="acct-badge" id="acctMenuBadge" hidden></span></a>';
+		if (window.sctpBeta === false) html += '<a href="/marketplace/#mine">My Marketplace</a>';
 		html += '<a href="/stats/mine/">My Shop Statistics</a>';
 		html += '<a href="/mapart/manage/">Mapart Management</a>';
 		html += '<a href="/collection/">My Collection</a>';
@@ -101,7 +101,7 @@
 		if (canRunAuctions) html += '<a href="/auction/admin/">Auction Admin</a>';
 		html += '<button type="button" id="acctLogout">Log out</button>';
 		menu.innerHTML = html;
-		if (!window.sctpBeta) refreshBadge(session);
+		if (window.sctpBeta === false) refreshBadge(session);
 		document.getElementById("acctLogout").onclick = function () {
 			clearSession();
 			render();

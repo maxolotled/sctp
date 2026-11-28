@@ -35,3 +35,6 @@ content-2.0/
 scripts/hunt/out/
 scripts/hunt/.tile-cache/
 scripts/hunt/node_modules/
+
+# Secret Santa Discord bot: runs locally, .env holds the bot token and API secret
+santa-bot/
