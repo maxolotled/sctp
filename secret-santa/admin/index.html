@@ -144,10 +144,11 @@
 	// Has this player been given someone to make a gift for?
 	function assigned(e){ return data.gifts.some(function(g){ return g.giverId === e.id; }); }
 	// Has the Secret Santa bot's DM reached them (or was it marked done by hand)?
-	// Before pairs that's the check-in message; once pairs are generated it's the
-	// recipient message, which starts out unsent again.
+	// Before they have a recipient that's the check-in message; once they've been
+	// given someone it's the recipient message, which starts out unsent again
+	// (generating pairs clears it). Same rule the bot uses to pick a message.
 	function dmBadge(e){
-		var after = !!(data.event && data.event.pairsGeneratedAt) || assigned(e);
+		var after = assigned(e);
 		var at = after ? e.dmAssignedAt : e.dmCheckAt, what = after ? "recipient" : "check-in";
 		return at
 			? '<span class="pill good" title="The ' + what + ' DM was sent ' + esc(S.fmtStamp(at)) + '">dm sent</span>'
