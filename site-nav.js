@@ -1,7 +1,7 @@
-// Beta mode (see /beta.js): the 3.1 site, on for everyone since 3.1. Set here
-// too for pages that don't load beta.js, so account-widget.js (loaded after
-// this script) can read window.sctpBeta.
-window.sctpBeta = true;
+// Beta mode (see /beta.js): pages that don't load beta.js work it out here,
+// so account-widget.js (loaded after this script) can read window.sctpBeta too.
+// On unless the page was opened with #nobeta (that page only, nothing is remembered).
+if (window.sctpBeta === undefined) window.sctpBeta = location.hash !== "#nobeta";
 
 // Shared site navigation: one slim app bar at the top of every page that loads
 // this script — logo, the main sections, a "More" menu that holds everything
