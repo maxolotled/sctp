@@ -4068,7 +4068,7 @@ function mapartNormKey(s) {
 // Charm", "earth-charm" and "EARTH CHARM" all match "earth charm") — but ONLY
 // in credit position (see aliasCreditIndex), since many are ordinary words.
 const MAPART_ALIASES = [
-	{ phrases: ["azi"], artists: ["AziPazi"] },
+	{ phrases: ["azi"], artists: ["Azipazi"] },
 	{ phrases: ["toto"], artists: ["totoric"] },
 	{ phrases: ["earth charm", "earthcharm"], artists: ["EarthHQ", "Charmolyqi"] },
 	{ phrases: ["mehoy"], artists: ["MehoyMinoy"] },
@@ -5422,7 +5422,12 @@ const MAPART_MAX_UPLOADS_PER_ACCOUNT = 100;
 // picture to exactly width*128 x height*128 before sending. The piece goes
 // live at once, claimed by the uploader; it has no in-game map ids, so scans
 // never touch it (synthetic negative leadMapId, no mapartParts rows).
+// Kill switch: flip to true to let accounts upload mapart by hand again (the
+// upload form on /mapart/manage/ is hidden to match — see its upSection).
+const MAPART_SUBMIT_ENABLED = false;
+
 async function handleSubmitMapart(request, env) {
+	if (!MAPART_SUBMIT_ENABLED) return json({ error: "Uploading mapart by hand is turned off for now." }, 503);
 	const auth = await requireVerifiedAccount(request, env);
 	if (!auth.ok) return auth.response;
 	let body;
