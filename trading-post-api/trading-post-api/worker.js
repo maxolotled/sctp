@@ -8895,6 +8895,7 @@ async function handleSantaReveal(request, env) {
 		return json(out);
 	}
 	let marketplace = null;
+	const claimsFor = new Map(); // recipientId -> Map(wishKey -> giverId)
 	for (const pool of SANTA_POOLS) {
 		const g = gifts.find((x) => x.pool === pool);
 		if (!g) {
@@ -8910,9 +8911,14 @@ async function handleSantaReveal(request, env) {
 			).bind(new Date().toISOString(), SANTA_WORLD).all();
 			marketplace = results.map((m) => ({ ...m, seller: m.accountMcUsername || m.accountUsername }));
 		}
+		if (!claimsFor.has(r.id)) claimsFor.set(r.id, await santaWishClaims(env, ev.id, r.id));
+		const claims = claimsFor.get(r.id);
+		const otherSanta = await env.DB.prepare("SELECT 1 FROM santaGifts WHERE eventId = ? AND recipientId = ? AND giverId != ? LIMIT 1").bind(ev.id, r.id, me.id).first();
 		const wishlist = [];
 		for (const w of santaParse(r.wishlist, [])) {
-			const item = { ...w };
+			const key = santaWishKey(w);
+			const by = claims.get(key);
+			const item = { ...w, key, claim: by ? (by === me.id ? "you" : "other") : null };
 			if (w.kind === "rare" || w.kind === "item") {
 				Object.assign(item, await santaItemValue(env, w), await santaWhereToBuy(env, w, marketplace));
 			} else if (w.kind === "mapart") {
@@ -8925,10 +8931,56 @@ async function handleSantaReveal(request, env) {
 		}
 		out.assignments.push({
 			pool, status: g.status, statusUpdatedAt: g.statusUpdatedAt || null,
-			recipient: { mcUsername: r.mcUsername, about: r.about || "", wishlist },
+			recipient: { mcUsername: r.mcUsername, about: r.about || "", wishlist, otherSanta: !!otherSanta },
 		});
 	}
 	return json(out);
+}
+
+// Same key as santa.js's wishKey(): kind|id-or-baseItem|lowercase name.
+function santaWishKey(w) {
+	return `${w.kind}|${w.id || w.baseItem || ""}|${String((w.kind === "text" ? w.text : w.name) || "").toLowerCase()}`;
+}
+
+// Map(wishKey -> giverId) of this person's checked-off wishes, counting only
+// givers who still make a gift for them (pairs can be regenerated).
+async function santaWishClaims(env, eventId, recipientId) {
+	const { results } = await env.DB.prepare(
+		`SELECT c.wishKey, c.giverId FROM santaWishClaims c WHERE c.eventId = ? AND c.recipientId = ?
+		 AND EXISTS (SELECT 1 FROM santaGifts g WHERE g.eventId = c.eventId AND g.giverId = c.giverId AND g.recipientId = c.recipientId)`
+	).bind(eventId, recipientId).all();
+	return new Map(results.map((c) => [c.wishKey, c.giverId]));
+}
+
+// POST /secret-santa/wish-claim {token, pool, key, claimed}: through their
+// reveal link, a giver checks off (or un-checks) a wish of the person they
+// make a gift for, so that person's other Secret Santa sees it's taken.
+async function handleSantaWishClaim(request, env) {
+	let body;
+	try { body = await request.json(); } catch (e) { return json({ error: "Invalid JSON body" }, 400); }
+	const token = String(body.token || "");
+	if (!/^[0-9a-f]{64}$/.test(token)) return json({ error: "This link isn't valid." }, 404);
+	const me = await env.DB.prepare("SELECT * FROM santaEntries WHERE revealToken = ?").bind(token).first();
+	if (!me) return json({ error: "This link isn't valid (anymore). Ask a Secret Santa admin for yours." }, 404);
+	const g = await env.DB.prepare("SELECT * FROM santaGifts WHERE eventId = ? AND pool = ? AND giverId = ?").bind(me.eventId, String(body.pool || ""), me.id).first();
+	if (!g) return json({ error: "You don't have a person in that pool." }, 404);
+	const r = await env.DB.prepare("SELECT id, wishlist FROM santaEntries WHERE id = ?").bind(g.recipientId).first();
+	const key = String(body.key || "");
+	if (!r || !santaParse(r.wishlist, []).some((w) => santaWishKey(w) === key)) return json({ error: "That isn't on their wishlist (anymore). Reload the page." }, 404);
+
+	const claims = await santaWishClaims(env, me.eventId, r.id);
+	const by = claims.get(key);
+	if (body.claimed) {
+		if (by && by !== me.id) return json({ error: "Their other Secret Santa is already getting this one.", claim: "other" }, 409);
+		// a claim left by someone who no longer gives to them doesn't count
+		await env.DB.prepare("INSERT OR REPLACE INTO santaWishClaims (eventId, recipientId, wishKey, giverId, claimedAt) VALUES (?, ?, ?, ?, ?)")
+			.bind(me.eventId, r.id, key, me.id, new Date().toISOString()).run();
+		return json({ ok: true, claim: "you" });
+	}
+	if (by === me.id) {
+		await env.DB.prepare("DELETE FROM santaWishClaims WHERE eventId = ? AND recipientId = ? AND wishKey = ? AND giverId = ?").bind(me.eventId, r.id, key, me.id).run();
+	}
+	return json({ ok: true, claim: by && by !== me.id ? "other" : null });
 }
 
 // POST /secret-santa/update {token, discord, category, excludes, wishlist, about}
@@ -8992,11 +9044,14 @@ async function handleSantaBotEntries(request, env) {
 	if (!ev) return json({ event: null, entries: [] });
 	const { entries, gifts } = await santaLoad(env, ev.id);
 	const givers = new Set(gifts.map((g) => g.giverId));
+	// gifts they still have to hand in (for the bot's gift reminders)
+	const pending = {};
+	for (const g of gifts) if (g.status !== "submitted" && g.status !== "placed") pending[g.giverId] = (pending[g.giverId] || 0) + 1;
 	return json({
 		event: { id: ev.id, phase: santaPhase(ev) },
 		entries: entries.map((e) => ({
 			id: e.id, mcUsername: e.mcUsername, discord: e.discord || "", revealToken: e.revealToken,
-			confirmedAt: e.confirmedAt || null, assigned: givers.has(e.id),
+			confirmedAt: e.confirmedAt || null, assigned: givers.has(e.id), giftsPending: pending[e.id] || 0,
 			dmCheckAt: e.dmCheckAt || null, dmAssignedAt: e.dmAssignedAt || null,
 			discordId: e.discordId || null, discordIdFor: e.discordIdFor || null,
 		})),
@@ -9342,6 +9397,7 @@ const ROUTES = [
 	["POST", "/secret-santa/withdraw", handleSantaWithdraw],
 	["GET", "/secret-santa/reveal", handleSantaReveal],
 	["POST", "/secret-santa/update", handleSantaUpdate],
+	["POST", "/secret-santa/wish-claim", handleSantaWishClaim],
 	["GET", "/secret-santa/bot/entries", handleSantaBotEntries],
 	["POST", "/secret-santa/bot/mark", handleSantaBotMark],
 	["GET", "/secret-santa/admin/state", handleSantaAdminState],

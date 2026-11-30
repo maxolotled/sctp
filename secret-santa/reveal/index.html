@@ -39,6 +39,20 @@
 	details.wish .val{color:var(--gold);font-family:var(--font-mono);}
 	details.wish .chev{color:var(--muted);transition:transform .15s;flex:0 0 auto;}
 	details.wish[open] .chev{transform:rotate(180deg);}
+	/* checking off what you're getting (so their other Secret Santa doesn't get it too) */
+	.claim{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:5px 11px;font:600 12.5px/1.2 var(--font-body);cursor:pointer;white-space:nowrap;}
+	.claim:hover{border-color:var(--accent);color:var(--text);}
+	.claim:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+	.claim .box{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:4px;border:1.5px solid currentColor;font-size:11px;line-height:1;}
+	.claim.on{background:rgba(var(--accent-rgb),.14);border-color:var(--accent);color:var(--accent);}
+	.claim[disabled]{opacity:.6;cursor:progress;}
+	.taken{flex:0 0 auto;font-size:12px;color:var(--muted);white-space:nowrap;}
+	details.wish.is-taken{opacity:.62;}
+	details.wish.is-taken .nm{text-decoration:line-through;}
+	details.wish.is-mine{border-color:rgba(var(--accent-rgb),.55);}
+	.claim-help{margin:0 0 8px;font-size:13px;color:var(--muted);}
+	.claim-err{margin:6px 0 0;font-size:13px;color:#F0707A;}
+	@media (max-width:520px){.claim .t{display:none;}.taken .t{display:none;}}
 	.buy{padding:0 12px 12px;display:flex;flex-direction:column;gap:10px;font-size:13.5px;}
 	.buy h4{margin:4px 0 0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
 	.shops{width:100%;border-collapse:collapse;}
@@ -218,7 +232,10 @@
 		html += '<p class="sub-h">About ' + esc(r.mcUsername) + '</p>' +
 			(r.about ? '<p class="about">' + esc(r.about) + '</p>' : '<p class="muted small" style="margin:0;">They didn\'t write anything about themselves.</p>');
 		html += '<p class="sub-h">Their wishlist</p>' +
-			(r.wishlist.length ? '<div class="wishes">' + r.wishlist.map(wishItem).join("") + '</div>' +
+			(r.wishlist.length ? '<p class="claim-help">' + (r.otherSanta
+				? esc(r.mcUsername) + ' has another Secret Santa too, for their other gift. Check off what you\'re getting, so they don\'t get it twice. The other Secret Santa only sees that it\'s taken, not who you are.'
+				: 'Check off what you\'re getting, to keep track.') + '</p>' +
+				'<div class="wishes">' + r.wishlist.map(function(w){ return wishItem(w, a.pool); }).join("") + '</div>' +
 				'<p class="muted small" style="margin:8px 0 0;">Open an item to see where to get it on Firefly. Values are SCTP\'s suggestions from current Firefly listings.</p>'
 				: '<p class="muted small" style="margin:0;">Their wishlist is empty, so surprise them! The about section above might help.</p>');
 		return html + '</section>';
@@ -242,7 +259,16 @@
 			'<div style="margin-top:6px;">' + text + '</div></div></div>';
 	}
 
-	function wishItem(w){
+	// The check-off control on a wish: yours (on/off), or taken by their other Secret Santa.
+	function claimHtml(w, pool){
+		if(!w.key) return "";
+		if(w.claim === "other") return '<span class="taken" title="Their other Secret Santa is getting this">&#10003;<span class="t"> Taken</span></span>';
+		var on = w.claim === "you";
+		return '<button type="button" class="claim' + (on ? ' on' : '') + '" data-pool="' + esc(pool) + '" data-key="' + esc(w.key) + '" aria-pressed="' + on + '" title="' + (on ? "You're getting this. Click to undo." : "Check this off if you're getting it") + '">' +
+			'<span class="box" aria-hidden="true">' + (on ? '&#10003;' : '') + '</span><span class="t">' + (on ? "You're getting this" : "I'm getting this") + '</span></button>';
+	}
+
+	function wishItem(w, pool){
 		var name = S.wishName(w);
 		var meta = '<span class="ss-kind">' + esc(S.KIND_LABEL[w.kind]) + '</span>';
 		if(w.value != null) meta += '<span class="val" title="SCTP\'s suggested value, from ' + esc(w.basis || "Firefly listings") + '">' + esc(S.fmtValue(w, w.value)) + '</span>';
@@ -251,8 +277,40 @@
 			var n = (w.shopCount || 0) + (w.posts ? w.posts.length : 0);
 			meta += '<span>' + (n ? n + ' place' + (n === 1 ? '' : 's') + ' to buy' : 'not for sale right now') + '</span>';
 		}
-		return '<details class="wish"><summary>' + S.wishIcon(w) + '<span style="flex:1;min-width:0;"><span class="nm">' + esc(name) + '</span><span class="meta">' + meta + '</span></span>' +
-			'<span class="chev" aria-hidden="true">&#9662;</span></summary><div class="buy">' + buyInfo(w) + '</div></details>';
+		var cls = w.claim === "other" ? " is-taken" : w.claim === "you" ? " is-mine" : "";
+		return '<details class="wish' + cls + '"><summary>' + S.wishIcon(w) + '<span style="flex:1;min-width:0;"><span class="nm">' + esc(name) + '</span><span class="meta">' + meta + '</span></span>' +
+			claimHtml(w, pool) + '<span class="chev" aria-hidden="true">&#9662;</span></summary><div class="buy">' + buyInfo(w) + '</div></details>';
+	}
+
+	// Checking a wish off (or undoing it). The button sits in the summary, so it
+	// must not open/close the wish.
+	document.addEventListener("click", function(e){
+		var b = e.target.closest && e.target.closest("button.claim");
+		if(!b) return;
+		e.preventDefault();
+		if(b.disabled) return;
+		var item = b.closest("details.wish"), want = b.getAttribute("aria-pressed") !== "true";
+		var oldErr = item.parentNode.nextElementSibling;
+		if(oldErr && oldErr.classList.contains("claim-err")) oldErr.remove();
+		b.disabled = true;
+		S.api("/secret-santa/wish-claim", { auth: false, body: { token: token, pool: b.dataset.pool, key: b.dataset.key, claimed: want } })
+			.then(function(r){ setClaim(item, b, r.claim); })
+			.catch(function(err){
+				b.disabled = false;
+				// someone else got there first: show it as taken
+				if(err.status === 409) setClaim(item, b, "other");
+				var p = document.createElement("p");
+				p.className = "claim-err"; p.textContent = err.message;
+				item.parentNode.insertAdjacentElement("afterend", p);
+			});
+	});
+	function setClaim(item, b, claim){
+		var w = { key: b.dataset.key, claim: claim };
+		item.classList.toggle("is-taken", claim === "other");
+		item.classList.toggle("is-mine", claim === "you");
+		var tmp = document.createElement("span");
+		tmp.innerHTML = claimHtml(w, b.dataset.pool);
+		b.replaceWith(tmp.firstChild);
 	}
 
 	function buyInfo(w){

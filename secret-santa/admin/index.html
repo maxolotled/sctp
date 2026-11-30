@@ -13,6 +13,12 @@
 <link rel="stylesheet" href="/site.css">
 <style>
 	.wrap{max-width:1180px;}
+	.fold{display:inline-flex;align-items:center;gap:8px;background:none;border:none;padding:0;margin:0;color:var(--text);cursor:pointer;font:inherit;}
+	#entriesTools[hidden],#entriesBody[hidden]{display:none;}
+	.fold .caret{display:inline-block;font-size:13px;color:var(--muted);transition:transform .15s;}
+	.fold[aria-expanded="false"] .caret{transform:rotate(-90deg);}
+	.fold:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:6px;}
+	@media (prefers-reduced-motion:reduce){.fold .caret{transition:none;}}
 	.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
 	.bar select,.bar input{background:var(--panel-alt);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 12px;font:14px var(--font-body);}
 	.dates{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;}
@@ -79,11 +85,11 @@
 
 		<section class="card">
 			<div class="bar" style="justify-content:space-between;">
-				<h2 style="margin:0;">Sign-ups</h2>
-				<div class="bar"><input type="search" id="filter" placeholder="Filter by name or Discord"><button type="button" class="btn" id="addBtn">Add player</button></div>
+				<h2 style="margin:0;"><button type="button" class="fold" id="entriesFold" aria-expanded="true" aria-controls="entriesBody"><span class="caret">&#9662;</span>Sign-ups</button></h2>
+				<div class="bar" id="entriesTools"><input type="search" id="filter" placeholder="Filter by name or Discord"><button type="button" class="btn" id="addBtn">Add player</button></div>
 			</div>
 			<div class="stats" id="stats" style="margin-top:12px;"></div>
-			<div class="tbl-wrap"><table class="tbl" id="entries"></table></div>
+			<div id="entriesBody"><div class="tbl-wrap"><table class="tbl" id="entries"></table></div></div>
 		</section>
 
 		<section class="card">
@@ -186,7 +192,21 @@
 			: ev.phase === "before" ? "The form opens on " + esc(S.fmtDay(ev.signupOpenDate)) + "." : "";
 		renderEntries();
 		renderPools();
+		setEntriesOpen(entriesOpen.hasOwnProperty(eventId) ? entriesOpen[eventId] : !ev.pairsGeneratedAt);
 	}
+	// The sign-ups table folds away: collapsed by default once pairs exist, open
+	// before that. A click is remembered per year until the page is reloaded.
+	var entriesOpen = {};
+	function setEntriesOpen(open){
+		$("entriesFold").setAttribute("aria-expanded", open ? "true" : "false");
+		$("entriesBody").hidden = !open;
+		$("entriesTools").hidden = !open;
+	}
+	$("entriesFold").addEventListener("click", function(){
+		var open = this.getAttribute("aria-expanded") !== "true";
+		entriesOpen[eventId] = open;
+		setEntriesOpen(open);
+	});
 	$("eventSel").addEventListener("change", function(){ eventId = this.value; load(); });
 	$("newYear").addEventListener("click", newYear);
 	function newYear(){
