@@ -50,6 +50,7 @@
 	details.wish.is-taken{opacity:.62;}
 	details.wish.is-taken .nm{text-decoration:line-through;}
 	details.wish.is-mine{border-color:rgba(var(--accent-rgb),.55);}
+	.change-note{display:block;margin:6px 0;padding:8px 10px;border-radius:8px;background:var(--panel);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere;}
 	.claim-help{margin:0 0 8px;font-size:13px;color:var(--muted);}
 	.claim-err{margin:6px 0 0;font-size:13px;color:#F0707A;}
 	@media (max-width:520px){.claim .t{display:none;}.taken .t{display:none;}}
@@ -96,7 +97,7 @@
 (function(){
 	"use strict";
 	var S = window.SANTA, $ = S.$, esc = S.esc;
-	var STATUS_LABEL = { unsubmitted: "Not submitted yet", confirmed: "Not submitted yet", submitted: "Submitted", placed: "Under the tree" };
+	var STATUS_LABEL = { unsubmitted: "Not submitted yet", confirmed: "Not submitted yet", submitted: "Submitted", changes: "Needs changes", placed: "Under the tree" };
 
 	var token = (location.hash || "").replace(/^#/, "").trim();
 	if(!/^[0-9a-f]{64}$/.test(token)){
@@ -246,6 +247,11 @@
 		var where = ev.dropOff ? '<b>' + esc(ev.dropOff) + '</b> on Firefly' : 'the drop-off on Firefly';
 		var cls, icon, text;
 		if(a.status === "placed"){ cls = "done"; icon = "&#127876;"; text = "<b>Your gift is under the tree.</b> Thank you! It gets opened on " + esc(S.fmtDay(ev.openDate)) + "."; }
+		else if(a.status === "changes"){
+			cls = "late"; icon = "&#9888;&#65039;";
+			text = "<b>Your gift needs some changes.</b>" + (a.statusNote ? '<span class="change-note">' + esc(a.statusNote) + '</span>' : '') +
+				"Please sort this out by the end of " + esc(S.fmtDay(ev.giftsDueDate)) + ". Not sure what to do? Message a Secret Santa admin.";
+		}
 		else if(a.status === "submitted"){ cls = "done"; icon = "&#127873;"; text = "<b>We've got your gift.</b> Thank you! It goes under the tree before " + esc(S.fmtDay(ev.openDate)) + "."; }
 		else if(Date.now() > due){ cls = "late"; icon = "&#9888;&#65039;"; text = "<b>Your gift was due on " + esc(S.fmtDay(ev.giftsDueDate)) + ".</b> Drop it off at " + where + " as soon as you can, or message a Secret Santa admin."; }
 		else {

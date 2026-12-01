@@ -8424,7 +8424,10 @@ async function rareBaseNames(env, base, hoursAgo) {
 
 const SANTA_POOLS = ["high", "low"];
 const SANTA_CATEGORIES = new Set(["high", "low", "both"]);
-const SANTA_GIFT_STATUSES = ["unsubmitted", "confirmed", "submitted", "placed"];
+// "changes" = Needs changes: handed in, but not accepted yet (statusNote says why).
+const SANTA_GIFT_STATUSES = ["unsubmitted", "confirmed", "submitted", "changes", "placed"];
+// a gift has been handed in (it may still need changes)
+const santaGiftMade = (status) => status === "submitted" || status === "changes" || status === "placed";
 const SANTA_MAX_EXCLUDES = 5;
 const SANTA_MAX_WISHES = 20;
 const SANTA_ABOUT_MAX = 500;
@@ -8639,7 +8642,7 @@ async function santaRun(env, stmts) {
  * are only used when nothing else works. Returns the pairs it couldn't fix.
  */
 function santaRepair(next, byId, status) {
-	const made = (id) => status.get(id) === "submitted" || status.get(id) === "placed";
+	const made = (id) => santaGiftMade(status.get(id));
 	const pred = (id) => { for (const [k, v] of next) if (v === id) return k; return null; };
 	const ok = (a, b) => a !== b && santaCanGive(byId.get(a), byId.get(b));
 	for (let round = 0; round < 20; round++) {
@@ -8702,7 +8705,7 @@ async function santaSyncPools(env, eventId, entryId, newCategory) {
 			} else if (next.get(g.giverId) !== g.recipientId) {
 				stmts.push({ sql: "UPDATE santaGifts SET recipientId = ? WHERE eventId = ? AND pool = ? AND giverId = ?", args: [next.get(g.giverId), eventId, pool, g.giverId] });
 				notes.push(`${name(g.giverId)} now makes the ${pool} value gift for ${name(next.get(g.giverId))}` +
-					(g.status === "submitted" || g.status === "placed" ? ` (careful: their gift is already ${g.status})` : "") + ".");
+					(santaGiftMade(g.status) ? ` (careful: their gift is already ${g.status === "changes" ? "handed in" : g.status})` : "") + ".");
 			}
 		}
 		// givers left without a pair (a loop of two that lost one person)
@@ -8931,6 +8934,7 @@ async function handleSantaReveal(request, env) {
 		}
 		out.assignments.push({
 			pool, status: g.status, statusUpdatedAt: g.statusUpdatedAt || null,
+			statusNote: g.status === "changes" ? g.statusNote || null : null,
 			recipient: { mcUsername: r.mcUsername, about: r.about || "", wishlist, otherSanta: !!otherSanta },
 		});
 	}
@@ -9091,7 +9095,7 @@ async function handleSantaAdminState(request, env) {
 	return json({
 		events: events.map((e) => e.id), event: { ...santaEventPublic(ev), pairsGeneratedAt: ev.pairsGeneratedAt, closedEarlyAt: ev.closedEarlyAt },
 		entries: entries.map((e) => santaEntryPublic(e, true)),
-		gifts: gifts.map((g) => ({ pool: g.pool, giverId: g.giverId, recipientId: g.recipientId, status: g.status, statusUpdatedAt: g.statusUpdatedAt })),
+		gifts: gifts.map((g) => ({ pool: g.pool, giverId: g.giverId, recipientId: g.recipientId, status: g.status, statusUpdatedAt: g.statusUpdatedAt, statusNote: g.statusNote || null })),
 	});
 }
 
@@ -9222,8 +9226,8 @@ async function handleSantaAdminGenerate(request, env) {
 		for (const [a, b] of loops[pool]) {
 			const prev = oldStatus.get(pool + "|" + a.id);
 			stmts.push({
-				sql: "INSERT INTO santaGifts (eventId, pool, giverId, recipientId, status, statusUpdatedAt) VALUES (?, ?, ?, ?, ?, ?)",
-				args: [ev.id, pool, a.id, b.id, prev ? prev.status : "unsubmitted", prev ? prev.statusUpdatedAt : null],
+				sql: "INSERT INTO santaGifts (eventId, pool, giverId, recipientId, status, statusUpdatedAt, statusNote) VALUES (?, ?, ?, ?, ?, ?, ?)",
+				args: [ev.id, pool, a.id, b.id, prev ? prev.status : "unsubmitted", prev ? prev.statusUpdatedAt : null, prev ? prev.statusNote || null : null],
 			});
 			// new pairs: their "your recipient has been assigned" DM is unsent again
 			stmts.push({ sql: "UPDATE santaEntries SET dmAssignedAt = NULL WHERE id = ?", args: [a.id] });
@@ -9292,11 +9296,14 @@ async function handleSantaAdminGiftStatus(request, env) {
 	if (!ev) return json({ error: "Event not found" }, 404);
 	const status = String(body.status || "");
 	if (!SANTA_GIFT_STATUSES.includes(status)) return json({ error: "Unknown status" }, 400);
+	// "Needs changes" needs a reason (the giver sees it); other statuses drop it
+	const note = status === "changes" ? String(body.note || "").trim().slice(0, 500) : null;
+	if (status === "changes" && !note) return json({ error: "Say what needs to change: the giver sees it on their page." }, 400);
 	const now = new Date().toISOString();
-	const r = await env.DB.prepare("UPDATE santaGifts SET status = ?, statusUpdatedAt = ? WHERE eventId = ? AND pool = ? AND giverId = ?")
-		.bind(status, now, ev.id, String(body.pool || ""), String(body.giverId || "")).run();
+	const r = await env.DB.prepare("UPDATE santaGifts SET status = ?, statusUpdatedAt = ?, statusNote = ? WHERE eventId = ? AND pool = ? AND giverId = ?")
+		.bind(status, now, note, ev.id, String(body.pool || ""), String(body.giverId || "")).run();
 	if (!r.meta || !r.meta.changes) return json({ error: "Gift not found" }, 404);
-	return json({ ok: true, status, statusUpdatedAt: now });
+	return json({ ok: true, status, statusUpdatedAt: now, statusNote: note });
 }
 
 // The Golden Shell treasure hunt lives in hunt.js; it gets the helpers it needs from here.

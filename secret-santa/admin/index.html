@@ -45,6 +45,9 @@
 	select.status{background:var(--panel-alt);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 8px;font:13px var(--font-body);}
 	select.status[data-v=submitted],select.status[data-v=placed]{border-color:rgba(67,192,138,.6);}
 	select.status[data-v=confirmed]{border-color:rgba(var(--accent-rgb),.6);}
+	select.status[data-v=changes]{border-color:rgba(226,163,61,.8);}
+	.status-note{margin-top:5px;max-width:280px;font-size:12px;color:#E2A33D;overflow-wrap:anywhere;}
+	.status-note button{background:none;border:none;padding:0;margin-left:6px;color:var(--muted);font:inherit;text-decoration:underline;cursor:pointer;}
 	.unpaired{margin-top:10px;background:rgba(226,163,61,.08);border:1px solid rgba(226,163,61,.45);border-radius:10px;padding:10px 12px;font-size:13.5px;}
 	.unpaired .row{display:flex;gap:10px;align-items:center;margin-top:6px;flex-wrap:wrap;}
 	.notes{margin:10px 0 0;padding-left:18px;font-size:13.5px;}
@@ -110,7 +113,9 @@
 (function(){
 	"use strict";
 	var S = window.SANTA, $ = S.$, esc = S.esc;
-	var STATUSES = [["unsubmitted", "Unsubmitted"], ["confirmed", "Confirmed (still playing)"], ["submitted", "Submitted"], ["placed", "Placed"]];
+	var STATUSES = [["unsubmitted", "Unsubmitted"], ["confirmed", "Confirmed (still playing)"], ["submitted", "Submitted"], ["changes", "Needs changes"], ["placed", "Placed"]];
+	// handed in (it may still need changes)
+	function giftMade(st){ return st === "submitted" || st === "changes" || st === "placed"; }
 	var POOL_LABEL = { high: "High value (48 DB+)", low: "Low value (16 DB+)" };
 	var data = null, eventId = "";
 
@@ -239,7 +244,7 @@
 		es.forEach(function(e){ c[e.category]++; });
 		var st = {}; data.gifts.forEach(function(g){ st[g.status] = (st[g.status] || 0) + 1; });
 		$("stats").innerHTML = [[c.total, "players"], [c.high + c.both, "in high value"], [c.low + c.both, "in low value"], [c.both, "doing both"]]
-			.concat(data.gifts.length ? [[data.gifts.length, "gifts to make"], [(st.submitted || 0) + (st.placed || 0), "submitted"], [st.placed || 0, "placed"]] : [])
+			.concat(data.gifts.length ? [[data.gifts.length, "gifts to make"], [(st.submitted || 0) + (st.placed || 0), "submitted"]].concat(st.changes ? [[st.changes, "need changes"]] : []).concat([[st.placed || 0, "placed"]]) : [])
 			.map(function(s){ return '<div class="stat"><div class="n">' + s[0] + '</div><div class="l">' + s[1] + '</div></div>'; }).join("");
 		var rows = es.filter(function(e){ return !f || e.mcUsername.toLowerCase().indexOf(f) >= 0 || e.discord.toLowerCase().indexOf(f) >= 0; });
 		$("entries").innerHTML = '<thead><tr><th>Player</th><th>Discord</th><th>Category</th><th>Don\'t match with</th><th>Wishlist</th><th>About</th><th>Signed up</th><th></th></tr></thead><tbody>' +
@@ -330,7 +335,8 @@
 					return '<tr><td><div class="who">' + S.avatar(a.mcUsername, 24) + esc(a.mcUsername) + '</div></td><td class="arrow">&rarr;</td>' +
 						'<td><div class="who">' + S.avatar(b.mcUsername, 24) + esc(b.mcUsername) + '</div></td>' +
 						'<td><select class="status" data-pool="' + pool + '" data-giver="' + g.giverId + '" data-v="' + g.status + '" aria-label="Gift status for ' + esc(a.mcUsername) + '">' +
-							STATUSES.map(function(s){ return '<option value="' + s[0] + '"' + (s[0] === g.status ? " selected" : "") + '>' + s[1] + '</option>'; }).join("") + '</select></td>' +
+							STATUSES.map(function(s){ return '<option value="' + s[0] + '"' + (s[0] === g.status ? " selected" : "") + '>' + s[1] + '</option>'; }).join("") + '</select>' +
+							(g.status === "changes" ? '<div class="status-note">' + esc(g.statusNote || "") + '<button type="button" data-note-pool="' + pool + '" data-note-giver="' + g.giverId + '">Edit reason</button></div>' : '') + '</td>' +
 						'<td class="muted" style="white-space:nowrap;">' + (g.statusUpdatedAt ? esc(S.fmtStamp(g.statusUpdatedAt)) : "") + '</td>' +
 						'<td><button type="button" class="btn-ghost" data-link="' + g.giverId + '" style="padding:6px 10px;font-size:12px;">Copy ' + esc(a.mcUsername) + '\'s link</button></td></tr>';
 				}).join("") + '</tbody></table></div>' : '<p class="muted small">Nobody in this pool has a pair.</p>';
@@ -344,11 +350,11 @@
 	}
 	function generate(pool){
 		var gifts = data.gifts.filter(function(g){ return !pool || g.pool === pool; });
-		var made = gifts.filter(function(g){ return g.status === "submitted" || g.status === "placed"; }).length;
+		var made = gifts.filter(function(g){ return giftMade(g.status); }).length;
 		var msg = data.event.pairsGeneratedAt
 			? "Regenerate " + (pool ? "the " + POOL_LABEL[pool] + " pool" : "all pairs") + "? Everyone in it gets a new person. Reveal links stay the same and show the new person."
 			: "Generate pairs? This closes sign-ups and everyone's reveal link starts working.";
-		if(made) msg += "\n\nCareful: " + made + " gift" + (made === 1 ? " is" : "s are") + " already submitted or placed for the current pairs.";
+		if(made) msg += "\n\nCareful: " + made + " gift" + (made === 1 ? " is" : "s are") + " already handed in for the current pairs.";
 		if(!confirm(msg)) return;
 		S.api("/secret-santa/admin/generate", { body: { eventId: eventId, pool: pool || null } }).then(function(r){
 			showNotes([]);
@@ -367,17 +373,45 @@
 				.catch(function(err){ showNotes([err.message]); });
 		}
 	});
+	function giftOf(pool, giver){ return data.gifts.find(function(x){ return x.pool === pool && x.giverId === giver; }); }
+	function saveStatus(pool, giver, status, note){
+		return S.api("/secret-santa/admin/gift-status", { body: { eventId: eventId, pool: pool, giverId: giver, status: status, note: note } }).then(function(r){
+			var g = giftOf(pool, giver);
+			if(g){ g.status = r.status; g.statusUpdatedAt = r.statusUpdatedAt; g.statusNote = r.statusNote; }
+			renderEntries();
+			renderPools();
+			toast("Status saved");
+		});
+	}
+	// "Needs changes" asks what has to change; the giver sees it on their page.
+	function askReason(pool, giver, onCancel){
+		var g = giftOf(pool, giver), a = byId()[giver] || { mcUsername: "?" };
+		var m = S.modal('<h2>What needs to change?</h2>' +
+			'<p class="muted small">' + esc(a.mcUsername) + ' sees this on their Secret Santa page, so write it to them.</p>' +
+			'<div class="field"><label for="noteText">Reason</label><textarea id="noteText" maxlength="500" placeholder="e.g. The shulker box has your recipient&#39;s name on it instead of yours.">' + esc(g && g.statusNote || "") + '</textarea></div>' +
+			'<div class="actions"><button type="button" class="btn-ghost" data-a="back">Cancel</button><button type="button" class="btn" data-a="ok">Save</button></div>');
+		var cancel = function(){ m.close(); if(onCancel) onCancel(); };
+		m.el.querySelector("[data-a=back]").onclick = cancel;
+		m.el.addEventListener("click", function(e){ if(e.target === m.el && onCancel) onCancel(); });
+		$("noteText").focus();
+		m.el.querySelector("[data-a=ok]").onclick = function(){
+			var note = $("noteText").value.trim();
+			if(!note){ toast("Write what needs to change."); return; }
+			saveStatus(pool, giver, "changes", note).then(m.close).catch(function(err){ toast(err.message); });
+		};
+	}
 	$("pools").addEventListener("change", function(e){
 		var s = e.target.closest("select.status");
 		if(!s) return;
-		S.api("/secret-santa/admin/gift-status", { body: { eventId: eventId, pool: s.dataset.pool, giverId: s.dataset.giver, status: s.value } }).then(function(r){
-			s.dataset.v = r.status;
-			var g = data.gifts.find(function(x){ return x.pool === s.dataset.pool && x.giverId === s.dataset.giver; });
-			if(g){ g.status = r.status; g.statusUpdatedAt = r.statusUpdatedAt; }
-			renderEntries();
-			var cell = s.closest("td").nextElementSibling; if(cell) cell.textContent = S.fmtStamp(r.statusUpdatedAt);
-			toast("Status saved");
-		}).catch(function(err){ toast(err.message); load(); });
+		if(s.value === "changes"){
+			askReason(s.dataset.pool, s.dataset.giver, function(){ s.value = s.dataset.v; });
+			return;
+		}
+		saveStatus(s.dataset.pool, s.dataset.giver, s.value).catch(function(err){ toast(err.message); load(); });
+	});
+	$("pools").addEventListener("click", function(e){
+		var b = e.target.closest("button[data-note-giver]");
+		if(b) askReason(b.dataset.notePool, b.dataset.noteGiver);
 	});
 
 	window.sctpOnAccountChange = function(){ load(); };
