@@ -66,7 +66,7 @@
 		both: { label: "Both", short: "48 DB+ and 16 DB+", text: "two gifts: one worth 48 DB or more and one worth 16 DB or more" }
 	};
 	function avatar(name, size) {
-		return '<img class="ss-head" src="https://mc-heads.net/avatar/' + encodeURIComponent(String(name || "").replace(/^[.*]/, "")) + '/' + (size || 40) + '" width="' + (size || 40) + '" height="' + (size || 40) + '" alt="" loading="lazy">';
+		return '<img class="ss-head" src="https://mc-heads.net/avatar/' + encodeURIComponent(String(name || "").replace(/^[.*]/, "").replace(/\s*\(.*$/, "")) /* "New (formerly Old)" -> New's head */ + '/' + (size || 40) + '" width="' + (size || 40) + '" height="' + (size || 40) + '" alt="" loading="lazy">';
 	}
 	function mapartImage(id, hash) { return API + "/mapart/image?id=" + encodeURIComponent(id) + "&v=" + encodeURIComponent(hash || ""); }
 	function wishIcon(w) {
