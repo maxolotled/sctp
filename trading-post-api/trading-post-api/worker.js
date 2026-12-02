@@ -1359,6 +1359,44 @@ async function detectConfirmedSales(env, validRows, scannedPositions, observedSa
 	return sales;
 }
 
+// The world on a shop upload comes from the mod: detected automatically, but
+// /setworld can overwrite it, so it can be wrong (by accident or on purpose).
+// Firefly's and Honeybee's shop worlds almost never share a chest spot, so:
+// for each world W an upload claims, its chests (spot + seller + item) that
+// are already listed in the OTHER world at that spot, while W has nothing
+// there, are "wrong"; chests W already has at that spot (same seller) are
+// "right". More wrong than right means that part of the upload was scanned in
+// the other world: returns those claimed worlds. New spots count for neither.
+async function uploadWrongWorlds(env, rows) {
+	const wrong = new Set();
+	const COORD = /^-?\d+, -?\d+, -?\d+$/;
+	for (const world of ["Firefly", "Honeybee"]) {
+		const other = world === "Firefly" ? "Honeybee" : "Firefly";
+		const mine = rows.filter((r) => r.world === world && COORD.test(String(r.position || "")));
+		if (!mine.length) continue;
+		const positions = [...new Set(mine.map((r) => r.position))].slice(0, 400);
+		const lookup = async (w) => {
+			const res = await Promise.all(chunkArray(positions, MAX_QUERY_PARAMS_PER_CHUNK).map((chunk) =>
+				env.DB.prepare(`SELECT position, lower(seller) AS s, lower(itemName) AS i FROM listings WHERE world = ? AND position IN (${chunk.map(() => "?").join(",")})`)
+					.bind(w, ...chunk).all()));
+			return res.flatMap((x) => x.results);
+		};
+		const [here, there] = await Promise.all([lookup(world), lookup(other)]);
+		if (!there.length) continue;
+		const herePos = new Set(here.map((x) => x.position));
+		const hereSeller = new Set(here.map((x) => x.position + "|" + x.s));
+		const thereItem = new Set(there.map((x) => x.position + "|" + x.s + "|" + x.i));
+		const wrongPos = new Set(), rightPos = new Set();
+		for (const r of mine) {
+			const s = String(r.seller).toLowerCase();
+			if (hereSeller.has(r.position + "|" + s)) rightPos.add(r.position);
+			else if (!herePos.has(r.position) && thereItem.has(r.position + "|" + s + "|" + String(r.itemName).toLowerCase())) wrongPos.add(r.position);
+		}
+		if (wrongPos.size > rightPos.size) wrong.add(world);
+	}
+	return wrong;
+}
+
 async function handleUploadListings(request, env) {
 	if (!isAuthorized(request, env.API_KEY)) return json({ error: "Unauthorized" }, 401);
 
@@ -1398,9 +1436,23 @@ async function handleUploadListings(request, env) {
 		}
 		const translated = await englishItemNames(env, acceptedRows);
 		const bannedSet = await getBannedListingSet(env, translated.map((r) => r.seller));
-		const validRows = translated
+		let validRows = translated
 			.filter((row) => { if (bannedSet.has(bannedListingKey(row.seller, row.itemName))) { skipped++; return false; } return true; })
 			.map((row) => ({ ...row, _key: rowKey(row) }));
+
+		// Wrong-world guard (see uploadWrongWorlds): the part of an upload that's
+		// labelled with the wrong world is dropped, rows and pruning alike. Still
+		// answered with 200, so the mod clears its log instead of re-sending it.
+		const wrongWorlds = await uploadWrongWorlds(env, validRows);
+		if (wrongWorlds.size) {
+			const before = validRows.length;
+			validRows = validRows.filter((r) => !wrongWorlds.has(r.world));
+			skipped += before - validRows.length;
+			for (let i = validScannedPositions.length - 1; i >= 0; i--) {
+				if (wrongWorlds.has(validScannedPositions[i].world)) { scannedSet.delete(positionKey(validScannedPositions[i].world, validScannedPositions[i].position)); validScannedPositions.splice(i, 1); }
+			}
+			console.log(`Wrong-world upload dropped (${[...wrongWorlds].join(", ")}): ${before - validRows.length} rows, mod ${modVersion}`);
+		}
 
 		const stmts = [];
 

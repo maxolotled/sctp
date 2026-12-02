@@ -17,6 +17,7 @@ The Snailcraft admins required us to remove live shop prices, the watchlist's jo
 - **Average prices instead of live ones:** listings in search and on item and seller pages show the item's average price per item instead of the shop's own price. The **i** next to it explains why and links to our statement.
 - **Marketplace removed:** the marketplace page now explains why it's gone, and marketplace posts no longer show between shop listings.
 - **Our statement:** [sctp.nl/statement](https://sctp.nl/statement).
+- **Rares updated** from the latest Snailcraft Items sheet: 46 new rares. These are the Advent 2026 Crate (25 tools and held items, 9 wearables, Lumi's Apple Bundle, Omen's Anti X-Ray Kit, the Helper's Choice Rank Token and the Santa 2026 Crate Key), the Thanksgiving Gift Box and its 6 rares (sunflowers, Harvest Wreath, Snurkey, a turkey pet and the Turkey Costume), and the Advent Crate 2026 Key.
 - **Faster loading:** search, seller and item pages download less (a lighter listings list, no more 4 MB name table, the Excel reader only when you import a file) and the search page stops refreshing in tabs you're not looking at.
 
 ## 3.0 (mod 3.0)
