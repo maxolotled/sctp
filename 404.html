@@ -561,6 +561,7 @@
 		if(String(r.currency||"").toLowerCase() === "display") return '<td><span class="price-main">'+esc(r.priceLabel || "Display")+'</span></td>';
 		var a = avgFor(r);
 		var info = window.sctpAvgPrice ? window.sctpAvgPrice.info(a ? a.n : 0) : "";
+		if(window.sctpAvgPrice && !window.sctpAvgPrice.show) return '<td>'+info+'</td>';
 		if(!a) return '<td><span class="price-main">Avg &mdash;</span>'+info+'</td>';
 		return '<td><span class="price-main">'+fmtAvgDia(a.each)+'</span>'+info+'<br><span class="price-sub">average each</span></td>';
 	}
@@ -1314,7 +1315,7 @@
 			'<th></th>'+
 			'<th data-k="item-az">Item</th>'+
 			'<th>Base item</th><th>Type</th><th>Currency</th>'+
-			'<th data-k="price-asc">'+(window.sctpBeta ? 'Avg price' : 'Price')+'</th>'+
+			'<th data-k="price-asc">'+(window.sctpBeta && !(window.sctpAvgPrice && !window.sctpAvgPrice.show) ? 'Avg price' : 'Price')+'</th>'+
 			'<th data-k="stock-desc">In stock</th>'+
 			'<th>Position</th>'+
 			'<th data-k="recent">Last seen</th>'+
@@ -1719,7 +1720,7 @@
 
 			var headerHtml =
 				'<th data-k="seller-az">Seller</th><th>World</th><th>Type</th><th>Currency</th>'+
-				'<th data-k="price-asc">'+(window.sctpBeta ? 'Avg price' : 'Price')+'</th>'+
+				'<th data-k="price-asc">'+(window.sctpBeta && !(window.sctpAvgPrice && !window.sctpAvgPrice.show) ? 'Avg price' : 'Price')+'</th>'+
 				'<th data-k="stock-desc">In stock</th>'+
 				'<th>Position</th>'+
 				'<th data-k="recent">Last seen</th>'+

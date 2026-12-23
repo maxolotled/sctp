@@ -9103,15 +9103,44 @@ async function handleSantaBotEntries(request, env) {
 	// gifts they still have to hand in (for the bot's gift reminders)
 	const pending = {};
 	for (const g of gifts) if (g.status !== "submitted" && g.status !== "placed") pending[g.giverId] = (pending[g.giverId] || 0) + 1;
+	// which of their gifts (pools) have been handed in (for the bot's gift-received DM)
+	const received = {};
+	for (const g of gifts) if (g.status === "submitted" || g.status === "placed") (received[g.giverId] ||= []).push(g.pool);
+	// when a gift of theirs was last marked "Needs changes" (for the bot's changes DM)
+	const changes = {};
+	for (const g of gifts) {
+		if (g.status !== "changes") continue;
+		const at = g.statusUpdatedAt || ev.createdAt || "1970-01-01T00:00:00.000Z";
+		if (!changes[g.giverId] || at > changes[g.giverId]) changes[g.giverId] = at;
+	}
 	return json({
 		event: { id: ev.id, phase: santaPhase(ev) },
 		entries: entries.map((e) => ({
 			id: e.id, mcUsername: e.mcUsername, discord: e.discord || "", revealToken: e.revealToken,
 			confirmedAt: e.confirmedAt || null, assigned: givers.has(e.id), giftsPending: pending[e.id] || 0,
+			changesAt: changes[e.id] || null, giftsReceived: (received[e.id] || []).sort(),
 			dmCheckAt: e.dmCheckAt || null, dmAssignedAt: e.dmAssignedAt || null,
 			discordId: e.discordId || null, discordIdFor: e.discordIdFor || null,
 		})),
 	});
+}
+
+// GET /secret-santa/bot/pairs: who gives to whom, per pool, for the current
+// event (same key as the bot). Used by the Secret Santa Helper client addon to
+// /trust the recipient of each gift box, which carries the giver's name.
+async function handleSantaBotPairs(request, env) {
+	if (!isAuthorized(request, env.SANTA_BOT_SECRET)) return json({ error: "Unauthorized" }, 401);
+	const ev = await santaCurrentEvent(env);
+	if (!ev) return json({ event: null, pairs: [] });
+	const { entries, gifts } = await santaLoad(env, ev.id);
+	const byId = new Map(entries.map((e) => [e.id, e]));
+	const pairs = [];
+	for (const g of gifts) {
+		const giver = byId.get(g.giverId), recipient = byId.get(g.recipientId);
+		if (!giver || !recipient) continue;
+		pairs.push({ pool: g.pool, giver: giver.mcUsername, recipient: recipient.mcUsername, status: g.status });
+	}
+	return json({ event: { id: ev.id, phase: santaPhase(ev) }, pairs });
 }
 
 // POST /secret-santa/bot/mark {id, type: "check"|"assigned", discordId?}
@@ -9458,6 +9487,7 @@ const ROUTES = [
 	["POST", "/secret-santa/update", handleSantaUpdate],
 	["POST", "/secret-santa/wish-claim", handleSantaWishClaim],
 	["GET", "/secret-santa/bot/entries", handleSantaBotEntries],
+	["GET", "/secret-santa/bot/pairs", handleSantaBotPairs],
 	["POST", "/secret-santa/bot/mark", handleSantaBotMark],
 	["GET", "/secret-santa/admin/state", handleSantaAdminState],
 	["POST", "/secret-santa/admin/event", handleSantaAdminEvent],

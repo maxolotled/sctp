@@ -1276,6 +1276,9 @@
 		return (Number(r.price) || 0) * mult / (r.stackSize || 1);
 	}
 	var avgFor = function(){ return null; };
+	// avg-price.js's switch: while it's off, listing rows (and a shared listing's
+	// own price) show no price at all, only the (i). Everything else stays.
+	var PRICES_HIDDEN = !!(window.sctpBeta && window.sctpAvgPrice && !window.sctpAvgPrice.show);
 
 	// The price cell: the item's average (with the (i) that explains why), never
 	// the shop's own price. Display signs and auction lots keep their own text.
@@ -1283,6 +1286,7 @@
 		if(String(r.currency||"").toLowerCase() === "display") return '<span class="price-main">'+esc(r.priceLabel || "Display")+'</span>';
 		var a = avgFor(r);
 		var info = window.sctpAvgPrice ? window.sctpAvgPrice.info(a ? a.n : 0) : "";
+		if(PRICES_HIDDEN) return info;
 		if(!a) return '<span class="price-main">Avg &mdash;</span>'+info;
 		return '<span class="price-main">'+fmtAvgPrice(a.each)+'</span>'+info+'<br><span class="price-sub">average each</span>';
 	}
@@ -1999,7 +2003,7 @@
 			COLS.forEach(function(k){ tr.appendChild(cells[ORIG_COLS.indexOf(k)]); });
 		});
 	}
-	var COL_LABELS = { icon:"Icon", item:"Item", base:"Base item", type:"Type", price:(window.sctpBeta ? "Avg price" : "Price"), avg:"Avg?", stock:"In stock", seller:"Seller", world:"World", position:"Position", recent:"Last seen", since:"Available since" };
+	var COL_LABELS = { icon:"Icon", item:"Item", base:"Base item", type:"Type", price:(window.sctpBeta && !PRICES_HIDDEN ? "Avg price" : "Price"), avg:"Avg?", stock:"In stock", seller:"Seller", world:"World", position:"Position", recent:"Last seen", since:"Available since" };
 	var HIDDEN_COLS_KEY = "sctp_hidden_cols_v2";
 	var hiddenCols = (function(){
 		try { var a = JSON.parse(localStorage.getItem(HIDDEN_COLS_KEY) || '["base","since","avg"]'); var o = {}; a.forEach(function(k){ if(COL_LABELS[k]) o[k] = true; }); return o; } catch(e){ return {}; }
@@ -2154,7 +2158,7 @@
 			'<th data-k="item">Item'+headerSortMark("item")+'</th>'+
 			'<th data-k="item">Base item'+headerSortMark("item")+'</th>'+
 			'<th>Type</th>'+
-			'<th data-k="price">'+(window.sctpBeta ? 'Avg price' : 'Price')+headerSortMark("price")+'</th>'+
+			'<th data-k="price">'+(window.sctpBeta && !PRICES_HIDDEN ? 'Avg price' : 'Price')+headerSortMark("price")+'</th>'+
 			'<th>Avg?</th>'+
 			'<th data-k="stock">In stock'+headerSortMark("stock")+'</th>'+
 			'<th data-k="seller">Seller'+headerSortMark("seller")+'</th>'+
@@ -2618,7 +2622,8 @@
 		var shareAvg = row.marketplace ? null : avgFor(row);
 		var priceSubHtml = row.marketplace ? '' : !window.sctpBeta ? '<div class="share-hero-price-sub">per '+esc(row.bulk ? 'shulk' : row.stackSize)+'</div>'
 			: '<div class="share-hero-price-sub">'+(shareAvg ? 'average price each' : '')+(window.sctpAvgPrice ? window.sctpAvgPrice.info(shareAvg ? shareAvg.n : 0) : '')+'</div>';
-		var sharePrice = !window.sctpBeta || row.marketplace || String(row.currency||"").toLowerCase() === "display" ? row.priceLabel : shareAvg ? fmtAvgPrice(shareAvg.each) : "Avg —";
+		var sharePrice = !window.sctpBeta || row.marketplace || String(row.currency||"").toLowerCase() === "display" ? row.priceLabel : PRICES_HIDDEN ? "" : shareAvg ? fmtAvgPrice(shareAvg.each) : "Avg —";
+		if(PRICES_HIDDEN && !row.marketplace && String(row.currency||"").toLowerCase() !== "display") priceSubHtml = '<div class="share-hero-price-sub">'+window.sctpAvgPrice.info(0)+'</div>';
 		document.getElementById("shareHero").innerHTML =
 			'<img src="'+esc(row.mapart ? mapartImgUrl(row.mapart) : iconFor(row))+'" alt="" onerror="this.onerror=null;this.src=\''+PLACEHOLDER_ICON_JS+'\';">'+
 			'<div class="share-hero-info">'+

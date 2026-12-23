@@ -6,12 +6,16 @@
 //
 //   sctpAvgPrice.build(rows, perItemFn, nameFn)  -> lookup(row) => {each, n} | null
 //   sctpAvgPrice.info(n)                         -> HTML for the little (i) button
+//   sctpAvgPrice.show                            -> false while prices are hidden (pages show only the (i))
 //
 // Clicking (i) opens a small popover explaining why, with a button to the
 // statement. It's appended to <body>, so table scrolling never clips it.
 (function () {
 	"use strict";
 	var STATEMENT = "/statement/";
+	// false: listings show no price at all for now, only the (i) explaining why.
+	// Set it back to true to show the averages again.
+	var SHOW = false;
 	var EXCLUDED_SELLERS = { theshellkeeper: true }; // the treasure hunt's puzzle shop, also left out of the price stats
 
 	function key(world, baseItem, name) {
@@ -44,6 +48,7 @@
 
 	/** n: how many listings the average is based on (shown in the popover). */
 	function info(n) {
+		if (!SHOW) return '<button type="button" class="avg-info" aria-label="Why is there no price?" title="Why no price?">i</button>';
 		return '<button type="button" class="avg-info"' + (n ? ' data-n="' + Number(n) + '"' : "") + ' aria-label="Why is this an average price?" title="Why an average?">i</button>';
 	}
 
@@ -71,9 +76,12 @@
 		pop = document.createElement("div");
 		pop.className = "avg-pop";
 		pop.setAttribute("role", "dialog");
-		pop.setAttribute("aria-label", "About average prices");
+		pop.setAttribute("aria-label", SHOW ? "About average prices" : "About prices");
 		var n = btn.getAttribute("data-n");
-		pop.innerHTML = "<b>Average price, not the shop's own</b>" +
+		pop.innerHTML = !SHOW
+			? "<b>No prices for now</b><p>The Snailcraft admins required us to remove live shop prices, so listings don't show a price for now.</p>" +
+				'<a href="' + STATEMENT + '">Read our statement</a>'
+			: "<b>Average price, not the shop's own</b>" +
 			"<p>The Snailcraft admins required us to remove live shop prices. This is the average price of one of this item across every shop listing it in this world" +
 			(n ? " (" + n + " listing" + (n === "1" ? "" : "s") + ")" : "") + ".</p>" +
 			'<a href="' + STATEMENT + '">Read our statement</a>';
@@ -103,5 +111,5 @@
 	if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", setup);
 	else setup();
 
-	window.sctpAvgPrice = { build: build, info: info };
+	window.sctpAvgPrice = { build: build, info: info, show: SHOW };
 })();
