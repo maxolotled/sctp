@@ -161,7 +161,7 @@
 			signups: "Sign-ups are open until the end of <b>" + S.fmtDay(ev.signupCloseDate) + "</b>." + (counts && counts.total ? " " + counts.total + " player" + (counts.total === 1 ? " has" : "s have") + " signed up so far." : ""),
 			making: "Sign-ups are closed" + (ev.closedEarly ? " (on " + closeDay + ")" : "") + ". Make your gift and drop it off at " + dropOff + " by <b>" + S.fmtDay(ev.giftsDueDate) + "</b>.",
 			waiting: "All gifts are in. They get opened on <b>" + S.fmtDay(ev.openDate) + "</b>!",
-			opened: "Merry Christmas! &#127876; Every gift is ready to open."
+			opened: "Secret Santa " + esc(ev.id) + " is done. Thanks for playing! &#127876; The presents are at <b>" + esc(ev.dropOff || "/pw xmas") + "</b> on Firefly."
 		}[ev.phase];
 		$("heroStatus").innerHTML = status;
 
@@ -196,6 +196,18 @@
 	function renderForm(){
 		var s = S.session();
 		$("doneCard").hidden = true;
+		// it's over: thanks for playing, and the feedback form
+		if(ev.phase === "opened"){
+			$("formCard").hidden = true;
+			var c = $("doneCard");
+			c.classList.add("cane", "thanks");
+			c.innerHTML = S.thanksBody(ev);
+			c.hidden = false;
+			// right under the top of the page, above "How it works"
+			var hero = $("heroStatus").closest("section");
+			if(hero && hero.nextElementSibling !== c) hero.after(c);
+			return;
+		}
 		if(!ev.accepting){
 			$("formCard").hidden = true;
 			if(mine) showEntry(mine, ev.phase === "before" ? "" : "Sign-ups are closed, so your entry can't be changed anymore. Ask a Secret Santa admin if something needs fixing.");

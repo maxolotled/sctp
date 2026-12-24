@@ -298,10 +298,37 @@
 		return { el: wrap, close: close };
 	}
 
+	var FEEDBACK_URL = "/f/ssf";
+
+	/**
+	 * Once the presents are open: thanks for playing, where to open them, and
+	 * the feedback form. name (optional) makes it personal ("your present").
+	 */
+	function thanksCard(ev, name) {
+		return '<section class="card cane thanks">' + thanksBody(ev, name) + '</section>';
+	}
+	/** The card's inside, for a card that's already on the page (give it the classes "cane thanks"). */
+	function thanksBody(ev, name) {
+		var where = esc(ev.dropOff || "/pw xmas");
+		return '' +
+			'<div class="thanks-head"><span class="big" aria-hidden="true">&#127873;</span><div>' +
+				'<p class="kicker">Secret Santa ' + esc(ev.id) + ' is done</p>' +
+				'<h2>' + (name ? 'Your present has arrived, ' + esc(name) + '!' : 'The presents have arrived!') + '</h2></div></div>' +
+			'<p class="lead">Thanks for playing! Head over to <b>' + where + '</b> on Firefly to open ' + (name ? 'your present' : 'yours') + '.</p>' +
+			'<ul class="thanks-tips">' +
+				'<li>Please <b>mine</b> your gifts, instead of just taking the contents, to avoid clutter.</li>' +
+				'<li>Some gifts might be a few days late. If your name is on the signs, check back later.</li>' +
+				'<li><b>Open them before February!</b></li>' +
+				'<li>Need help? DM Max or Nameless.</li>' +
+			'</ul>' +
+			'<div class="feedback-box"><div><b>How was Secret Santa?</b><span>Please give us your feedback on the event. It really helps us make next year\'s even better!</span></div>' +
+				'<a class="btn" href="' + FEEDBACK_URL + '">&#128172; Give feedback</a></div>';
+	}
+
 	window.SANTA = {
 		API: API, $: $, esc: esc, api: api, session: session, fmtDia: fmtDia, fmtValue: fmtValue, fmtDay: fmtDay, fmtStamp: fmtStamp, fmtMoney: fmtMoney,
 		CATEGORY: CATEGORY, KIND_LABEL: KIND_LABEL, avatar: avatar, mapartImage: mapartImage, wishIcon: wishIcon, wishName: wishName,
 		loadCatalog: loadCatalog, valueOf: valueOf, wishEditor: wishEditor, importAccountWishlist: importAccountWishlist, nameChips: nameChips, modal: modal,
-		MAX_WISHES: MAX_WISHES
+		MAX_WISHES: MAX_WISHES, FEEDBACK_URL: FEEDBACK_URL, thanksCard: thanksCard, thanksBody: thanksBody
 	};
 })();

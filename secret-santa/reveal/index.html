@@ -125,8 +125,10 @@
 			return;
 		}
 		var two = d.assignments.length > 1;
+		var done = ev.phase === "opened";
+		if(done) html = S.thanksCard(ev, d.you.mcUsername) + html;
 		d.assignments.forEach(function(a){ html += assignment(ev, a, two); });
-		show(html + howTo(ev, two));
+		show(html + (done ? "" : howTo(ev, two)));
 	}
 
 	// ---------------- your entry, until you're given your person ----------------
@@ -246,13 +248,14 @@
 		var due = Date.parse(ev.giftsDueAt), left = Math.ceil((due - Date.now()) / 86400000);
 		var where = ev.dropOff ? '<b>' + esc(ev.dropOff) + '</b> on Firefly' : 'the drop-off on Firefly';
 		var cls, icon, text;
-		if(a.status === "placed"){ cls = "done"; icon = "&#127876;"; text = "<b>Your gift is under the tree.</b> Thank you! It gets opened on " + esc(S.fmtDay(ev.openDate)) + "."; }
+		var opened = ev.phase === "opened";
+		if(a.status === "placed"){ cls = "done"; icon = "&#127876;"; text = opened ? "<b>Your gift is under the tree</b>, ready to be opened. Thank you for making it!" : "<b>Your gift is under the tree.</b> Thank you! It gets opened on " + esc(S.fmtDay(ev.openDate)) + "."; }
 		else if(a.status === "changes"){
 			cls = "late"; icon = "&#9888;&#65039;";
 			text = "<b>Your gift needs some changes.</b>" + (a.statusNote ? '<span class="change-note">' + esc(a.statusNote) + '</span>' : '') +
 				"Please sort this out by the end of " + esc(S.fmtDay(ev.giftsDueDate)) + ". Not sure what to do? Message a Secret Santa admin.";
 		}
-		else if(a.status === "submitted"){ cls = "done"; icon = "&#127873;"; text = "<b>We've got your gift.</b> Thank you! It goes under the tree before " + esc(S.fmtDay(ev.openDate)) + "."; }
+		else if(a.status === "submitted"){ cls = "done"; icon = "&#127873;"; text = "<b>We've got your gift.</b> Thank you! It goes under the tree " + (opened ? "soon" : "before " + esc(S.fmtDay(ev.openDate))) + "."; }
 		else if(Date.now() > due){ cls = "late"; icon = "&#9888;&#65039;"; text = "<b>Your gift was due on " + esc(S.fmtDay(ev.giftsDueDate)) + ".</b> Drop it off at " + where + " as soon as you can, or message a Secret Santa admin."; }
 		else {
 			cls = "todo"; icon = "&#9203;";
