@@ -81,15 +81,13 @@
 			menu.hidden = true;
 			return;
 		}
-		btn.innerHTML = esc(session.username) + '<span class="acct-badge" id="acctBadge" hidden></span>';
+		btn.textContent = session.username;
 		btn.onclick = function () { menu.hidden = !menu.hidden; };
 		var isAdmin = session.isHeadAdmin || (session.permissions && session.permissions.length > 0);
 		var canManageForms = session.isHeadAdmin || (session.permissions && session.permissions.indexOf("manageForms") !== -1);
 		var canRunAuctions = session.isHeadAdmin || (session.permissions && session.permissions.indexOf("auctions") !== -1);
 		var html = '<a href="/s/' + encodeURIComponent((session.mcUsername || session.username || "").replace(/^\./, "")) + '">My Profile</a>';
-		// beta mode: the marketplace was removed, so no Notifications / My Marketplace (see /beta.js)
-		if (window.sctpBeta === false) html += '<a href="/marketplace/#notifications">Notifications<span class="acct-badge" id="acctMenuBadge" hidden></span></a>';
-		if (window.sctpBeta === false) html += '<a href="/marketplace/#mine">My Marketplace</a>';
+		// no Notifications / My Marketplace: the marketplace was removed
 		html += '<a href="/stats/mine/">My Shop Statistics</a>';
 		html += '<a href="/mapart/manage/">Mapart Management</a>';
 		html += '<a href="/collection/">My Collection</a>';
@@ -101,7 +99,6 @@
 		if (canRunAuctions) html += '<a href="/auction/admin/">Auction Admin</a>';
 		html += '<button type="button" id="acctLogout">Log out</button>';
 		menu.innerHTML = html;
-		if (window.sctpBeta === false) refreshBadge(session);
 		document.getElementById("acctLogout").onclick = function () {
 			clearSession();
 			render();
@@ -111,34 +108,6 @@
 
 	// Unread notifications next to your name (job replies, bids, ...). Checked at most
 	// once a minute per tab; opening the Notifications tab and marking them read clears it.
-	function refreshBadge(session) {
-		var show = function (n) {
-			["acctBadge", "acctMenuBadge"].forEach(function (id) {
-				var el = document.getElementById(id);
-				if (!el) return;
-				el.hidden = !n;
-				el.textContent = n > 99 ? "99+" : String(n);
-			});
-		};
-		try {
-			var cached = JSON.parse(sessionStorage.getItem("sctp_unread") || "null");
-			if (cached && cached.token === session.token && Date.now() - cached.at < 60000) { show(cached.n); return; }
-		} catch (e) {}
-		fetch(API_BASE + "/marketplace/notifications", { headers: { Authorization: "Bearer " + session.token } })
-			.then(function (r) { return r.ok ? r.json() : []; })
-			.then(function (list) {
-				var n = (Array.isArray(list) ? list : []).filter(function (x) { return !x.readAt; }).length;
-				try { sessionStorage.setItem("sctp_unread", JSON.stringify({ token: session.token, at: Date.now(), n: n })); } catch (e) {}
-				show(n);
-			})
-			.catch(function () {});
-	}
-	window.sctpRefreshUnread = function () {
-		try { sessionStorage.removeItem("sctp_unread"); } catch (e) {}
-		var s = getSession();
-		if (s) refreshBadge(s);
-	};
-
 	function openLogin() {
 		var wrap = document.createElement("div");
 		wrap.className = "acct-modal-bg";
