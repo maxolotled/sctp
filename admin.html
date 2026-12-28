@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script src="/maintenance.js"></script>
 <title>Trading Post — Admin</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
@@ -363,6 +364,23 @@
 		</details>
 		</section>
 
+		<section data-perm="maintenance">
+		<details class="section-toggle">
+		<summary>Maintenance mode <span id="maintSummary"></span></summary>
+		<div class="card">
+			<div class="meta" style="margin-bottom:10px;">Switches the website off: every page shows only an "under maintenance" screen, with the reason below. Anyone whose account has an admin permission can still sign in (the screen has a sign-in) and use the whole site, with a small bar saying maintenance is on. The API keeps running, so the mod (every version) works as usual.</div>
+			<label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+				<input type="checkbox" id="maintEnabled"> Site under maintenance
+			</label>
+			<label for="maintReason" style="margin-top:10px;display:block;">Reason (optional, shown on the screen)</label>
+			<textarea id="maintReason" rows="3" maxlength="500" placeholder="We're moving to a new server. The site should be back within an hour." style="width:100%;margin:6px 0;background:var(--panel-alt);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px;font-family:inherit;"></textarea>
+			<div class="meta" id="maintMeta"></div>
+			<button id="maintSaveBtn" type="button" style="background:var(--accent);color:var(--accent-ink);border:none;font-weight:600;margin-top:8px;">Save</button>
+			<div class="err" id="maintErr"></div>
+		</div>
+		</details>
+		</section>
+
 		<section data-perm="siteNotice">
 		<details class="section-toggle">
 		<summary>Homepage notice</summary>
@@ -587,7 +605,7 @@
 
 	var API_BASE = "https://snailcraft-trading-post.snailcraft-trading-post.workers.dev";
 	var EDITABLE_FIELDS = ["itemName","baseItem","price","priceLabel","stackSize","amount","stacksInStock","currency","seller","world","position"];
-	var ALL_PERMS = ["reports","sharedShopRequests","manualListings","blockedSellers","marketplaceListings","updateNotice","suggestions","bugReports","playerReports","manageMapart","manageForms","auctions","siteNotice","secretSanta","shortLinks","hunt"];
+	var ALL_PERMS = ["reports","sharedShopRequests","manualListings","blockedSellers","marketplaceListings","updateNotice","suggestions","bugReports","playerReports","manageMapart","manageForms","auctions","siteNotice","secretSanta","shortLinks","hunt","maintenance"];
 	var PERM_LABELS = {
 		reports: "Reports", sharedShopRequests: "Shared-shop requests",
 		manualListings: "Manual listings", blockedSellers: "Blocked sellers",
@@ -600,6 +618,7 @@
 		shortLinks: "Short links (sctp.nl/<name> redirects to a page or another website)",
 		secretSanta: "Secret Santa (sign-ups, pairs, gift status) — see /secret-santa/admin/",
 		hunt: "The Golden Shell treasure hunt (on/off switch, answers, hunters) — see /hunt/admin/",
+		maintenance: "Maintenance mode (switch the whole website off for everyone without an admin permission)",
 	};
 	var PLAYER_REPORT_REASON_LABELS = {
 		scamming: "Scamming", inappropriate_content: "Inappropriate shop content",
@@ -622,6 +641,7 @@
 	var lastMarketplaceModSearch = "";
 	var updateNotice = null;
 	var siteNotice = null;
+	var maintenance = null;
 	var modPopup = null;
 	var shortLinks = null, slEditing = null;
 	var suggestions = [];
@@ -700,6 +720,7 @@
 		if(hasPerm("blockedSellers")) blockedSellers = await api("/admin/blocked-sellers");
 		if(hasPerm("reports")) bannedListings = await api("/admin/listings/bans");
 		if(hasPerm("updateNotice")) updateNotice = await api("/admin/update-notice");
+		if(hasPerm("maintenance")) maintenance = await api("/admin/maintenance").catch(function(){ return null; });
 		if(hasPerm("siteNotice")) siteNotice = await api("/admin/site-notice");
 		if(hasPerm("siteNotice")) modPopup = await api("/admin/mod-popup").catch(function(){ return null; });
 		if(hasPerm("shortLinks")) shortLinks = (await api("/admin/short-links")).links;
@@ -721,6 +742,7 @@
 		renderAdmins();
 		renderMarketplaceMod();
 		renderUpdateNotice();
+		renderMaintenance();
 		renderSiteNotice();
 		renderModPopup();
 		renderShortLinks();
@@ -863,6 +885,45 @@
 			renderModPopup();
 			errEl.style.color = "var(--accent)";
 			errEl.textContent = "Saved. Mod users see it the next time they join.";
+		} catch(err){
+			errEl.style.color = "var(--danger)";
+			errEl.textContent = "Failed: " + err.message;
+		}
+	}
+
+	// ---------------- maintenance mode ----------------
+	function renderMaintenance(){
+		if(!maintenance) return;
+		var on = !!maintenance.enabled;
+		document.getElementById("maintEnabled").checked = on;
+		document.getElementById("maintReason").value = maintenance.reason || "";
+		var sum = document.getElementById("maintSummary");
+		sum.textContent = on ? "ON" : "";
+		sum.style.cssText = on ? "margin-left:8px;background:var(--danger);color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700;vertical-align:1px;" : "";
+		document.getElementById("maintMeta").textContent = maintenance.updatedAt
+			? (on && maintenance.since ? "On since " + new Date(maintenance.since).toLocaleString() + ". " : "") +
+				"Last saved " + new Date(maintenance.updatedAt).toLocaleString() + (maintenance.updatedBy ? " by " + maintenance.updatedBy : "")
+			: "";
+	}
+	async function saveMaintenance(){
+		var errEl = document.getElementById("maintErr");
+		errEl.style.color = "var(--danger)";
+		errEl.textContent = "";
+		var on = document.getElementById("maintEnabled").checked;
+		var wasOn = !!(maintenance && maintenance.enabled);
+		if(on && !wasOn && !confirm("Switch the website off for everyone without an admin permission?")) return;
+		try {
+			await api("/admin/maintenance/set", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ enabled: on, reason: document.getElementById("maintReason").value.trim() }),
+			});
+			maintenance = await api("/admin/maintenance");
+			renderMaintenance();
+			errEl.style.color = "var(--accent)";
+			errEl.textContent = on
+				? (wasOn ? "Saved." : "Maintenance mode is on. Visitors get the maintenance screen within about 10 seconds; you still see the site.")
+				: (wasOn ? "Maintenance mode is off. The site is back for everyone." : "Saved.");
 		} catch(err){
 			errEl.style.color = "var(--danger)";
 			errEl.textContent = "Failed: " + err.message;
@@ -2316,6 +2377,7 @@
 	}
 
 	document.getElementById("updateNoticeSaveBtn").addEventListener("click", saveUpdateNotice);
+	document.getElementById("maintSaveBtn").addEventListener("click", saveMaintenance);
 	document.getElementById("siteNoticeSaveBtn").addEventListener("click", saveSiteNotice);
 	document.getElementById("modPopupSaveBtn").addEventListener("click", saveModPopup);
 	document.getElementById("slSaveBtn").addEventListener("click", saveShortLink);

@@ -17,6 +17,8 @@ export default defineConfig({
 	appearance: "force-dark",
 
 	head: [
+		// maintenance mode (see /maintenance.js): first, and not deferred, so the docs hide while it's on too
+		["script", { src: "/maintenance.js" }],
 		["link", { rel: "preconnect", href: "https://fonts.googleapis.com" }],
 		["link", { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "" }],
 		["link", {

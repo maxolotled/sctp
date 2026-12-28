@@ -161,6 +161,10 @@ import { makeHunt } from "./hunt.js";
 // Permission bucket "siteNotice":
 //   GET  /admin/site-notice, POST /admin/site-notice/set {enabled, level, message, linkUrl?, linkLabel?} — the homepage banner (public: GET /site-notice)
 //   GET  /admin/mod-popup, POST /admin/mod-popup/set {enabled, heading, message, buttonLabel?, url?} — the 3.1+ mod's join popup (public: GET /mod/join)
+// Permission bucket "maintenance":
+//   GET  /admin/maintenance, POST /admin/maintenance/set {enabled, reason?} — maintenance mode: the website shows
+//        only an "under maintenance" screen, except to accounts with any admin permission (public: GET /maintenance).
+//        The API itself (and so the mod) keeps working.
 // Permission bucket "suggestions":
 //   GET  /admin/suggestions
 //   POST /admin/suggestions/delete           body: {id}
@@ -586,7 +590,7 @@ async function firstBannedItem(env, seller, itemNames) {
 // accounts existed — see requireAnyAdmin.
 const ADMIN_PERMISSION_BUCKETS = new Set([
 	"reports", "sharedShopRequests", "faq", "manualListings", "blockedSellers", "marketplaceListings", "updateNotice",
-	"suggestions", "bugReports", "playerReports", "manageMapart", "manageForms", "auctions", "siteNotice", "secretSanta", "shortLinks", "hunt",
+	"suggestions", "bugReports", "playerReports", "manageMapart", "manageForms", "auctions", "siteNotice", "secretSanta", "shortLinks", "hunt", "maintenance",
 ]);
 
 // Ranks bids for a seller's convenience using the shared CURRENCY_VALUE
@@ -3382,6 +3386,77 @@ async function handleAdminSetSiteNotice(request, env) {
 	if (linkUrl && !/^(https:\/\/|\/)/.test(linkUrl)) return json({ error: "The link must start with https:// or /" }, 400);
 	await env.DB.prepare("UPDATE siteNotice SET enabled = ?, level = ?, message = ?, linkUrl = ?, linkLabel = ?, updatedAt = ?, updatedBy = ? WHERE id = 1")
 		.bind(enabled ? 1 : 0, level, message, linkUrl || null, linkUrl ? (linkLabel || "Read more") : null, new Date().toISOString(), auth.admin.username).run();
+	return json({ ok: true });
+}
+
+// ---------------- maintenance mode ----------------
+// While it's on, every page of the website (maintenance.js, loaded first on
+// each page) shows only an "under maintenance" screen with the reason. Anyone
+// whose account has an admin permission (or is a head admin) still gets the
+// whole site, with a small bar saying maintenance is on. Only the website is
+// gated: the API, and with it every mod version, keeps working as usual.
+//   GET  /maintenance (public) -> {enabled, reason, since, admin}
+//        Without a session it's edge-cached for a few seconds. With
+//        "Authorization: Bearer <session>" it's never cached, and admin says
+//        whether that session may see the site anyway.
+// Permission bucket "maintenance":
+//   GET  /admin/maintenance       -> the full row
+//   POST /admin/maintenance/set   {enabled, reason?}
+const MAINTENANCE_CACHE_SECONDS = 10;
+async function maintenanceEnsureTable(env) {
+	await env.DB.prepare(
+		"CREATE TABLE IF NOT EXISTS siteMaintenance (id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, reason TEXT, since TEXT, updatedAt TEXT, updatedBy TEXT)"
+	).run();
+}
+async function maintenanceRow(env) {
+	try { return await env.DB.prepare("SELECT * FROM siteMaintenance WHERE id = 1").first(); } catch (e) { return null; } // table not made yet = off
+}
+function maintenancePublic(row) {
+	if (!row || !row.enabled) return { enabled: false };
+	return { enabled: true, reason: row.reason || "", since: row.since || row.updatedAt || null };
+}
+/** Whether this request's session belongs to an account with any admin permission. */
+async function maintenanceIsAdmin(request, env) {
+	const base = await requireAnyAdmin(request, env);
+	if (!base.ok) return false;
+	if (base.admin.isHeadAdmin) return true;
+	let perms = [];
+	try { perms = JSON.parse(base.admin.permissions || "[]"); } catch (e) { /* none */ }
+	return Array.isArray(perms) && perms.length > 0;
+}
+async function handleGetMaintenance(request, env, ctx) {
+	const hasSession = (request.headers.get("Authorization") || "").startsWith("Bearer ");
+	if (!hasSession) {
+		return cachedGet(request, ctx, MAINTENANCE_CACHE_SECONDS, async () => ({ ...maintenancePublic(await maintenanceRow(env)), admin: false }));
+	}
+	const out = maintenancePublic(await maintenanceRow(env));
+	out.admin = await maintenanceIsAdmin(request, env);
+	const res = json(out);
+	res.headers.set("Cache-Control", "no-store");
+	return res;
+}
+async function handleAdminGetMaintenance(request, env) {
+	const auth = await requireAdminAuth(request, env, "maintenance");
+	if (!auth.ok) return auth.response;
+	const row = await maintenanceRow(env);
+	return json(row ? { ...row, enabled: !!row.enabled } : { enabled: false, reason: "" });
+}
+async function handleAdminSetMaintenance(request, env) {
+	const auth = await requireAdminAuth(request, env, "maintenance");
+	if (!auth.ok) return auth.response;
+	let body;
+	try { body = await request.json(); } catch (e) { return json({ error: "Invalid JSON body" }, 400); }
+	const enabled = !!body.enabled;
+	const reason = String(body.reason || "").trim().slice(0, 500);
+	await maintenanceEnsureTable(env);
+	const now = new Date().toISOString();
+	const prev = await maintenanceRow(env);
+	// "since" is when it was switched on; editing the reason while it's on keeps it
+	const since = enabled ? (prev && prev.enabled && prev.since ? prev.since : now) : null;
+	await env.DB.prepare(
+		"INSERT INTO siteMaintenance (id, enabled, reason, since, updatedAt, updatedBy) VALUES (1, ?, ?, ?, ?, ?) " +
+		"ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, reason = excluded.reason, since = excluded.since, updatedAt = excluded.updatedAt, updatedBy = excluded.updatedBy"
+	).bind(enabled ? 1 : 0, reason || null, since, now, auth.admin.username).run();
 	return json({ ok: true });
 }
 
@@ -9416,6 +9491,9 @@ const ROUTES = [
 	["GET", "/admin/update-notice", handleAdminGetUpdateNotice],
 	["POST", "/admin/update-notice/set", handleAdminSetUpdateNotice],
 	["GET", "/site-notice", handleGetSiteNotice],
+	["GET", "/maintenance", handleGetMaintenance],
+	["GET", "/admin/maintenance", handleAdminGetMaintenance],
+	["POST", "/admin/maintenance/set", handleAdminSetMaintenance],
 	["GET", "/admin/site-notice", handleAdminGetSiteNotice],
 	["POST", "/admin/site-notice/set", handleAdminSetSiteNotice],
 	["GET", "/mod/join", handleModJoin],
