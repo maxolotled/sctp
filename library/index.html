@@ -287,7 +287,7 @@
 		var last = null;
 		data.barrels.forEach(function(b){ if (b.lastScanAt && (!last || b.lastScanAt > last)) last = b.lastScanAt; });
 		document.getElementById("updated").textContent = last ? "Last scanned " + ago(last) + " ago" : "";
-		document.getElementById("how").innerHTML = "<b>How this works:</b> library staff register each barrel once. Their mod reads the barrels whenever they walk past, and when anyone with the SCTP mod (3.2+) closes a barrel, what they took out or brought back shows up here right away. A rare counts as overdue after " + data.overdueDays + " days; the mod reminds you in chat on the day yours is due back.";
+		document.getElementById("how").innerHTML = "<b>How this works:</b> library staff register each barrel once. Their mod reads the barrels whenever they walk past, and when anyone with the SCTP mod (3.2+) closes a barrel they opened, what they took out or brought back shows up here within a minute. A rare counts as overdue after " + data.overdueDays + " days; the mod reminds you in chat on the day yours is due back.";
 
 		var counts = {};
 		FILTERS.forEach(function(f){ counts[f[0]] = data.rares.filter(function(r){ return inFilter(r, f[0]); }).length; });
@@ -335,6 +335,7 @@
 		if (!any(function(b){ return b.lastScanAt; })) return "unscanned";
 		if (any(function(b){ return b.rented.length; })) return "rented";
 		if (any(function(b){ return b.missing > 0; })) return "missing";
+		if (any(function(b){ return b.status === "unavailable"; })) return "unavailable";
 		return "empty";
 	}
 	function renderMap(){
@@ -459,7 +460,7 @@
 	loadCatalog().then(function(){ if (data) render(); });
 	load(start);
 	// keep it fresh while the tab is open and visible
-	timer = setInterval(function(){ if (!document.hidden) load(world, true); }, 60000);
+	timer = setInterval(function(){ if (!document.hidden) load(world, true); }, 30000);
 })();
 </script>
 <script src="/affiliation.js" defer></script>
