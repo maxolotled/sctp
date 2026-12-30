@@ -386,14 +386,14 @@
 	}
 	function fmtNum(n){ return Number(n).toLocaleString(); }
 
-	// Shared by both the seller and item pages — a compact "Marketplace
-	// listings" section for whichever marketplace-tagged rows (r.marketplace
-	// === true, already merged into the same GET /listings both pages already
-	// fetch) apply to this seller/item. Distinct from the main filterable
-	// listings table on purpose, even though the same rows also appear mixed
-	// into it — this is the dedicated place to look.
+	// Shared by both the seller and item pages — a compact "Upcoming auctions"
+	// section for whichever auction-lot rows (tagged by the API and already
+	// merged into the same GET /listings both pages already fetch) apply to
+	// this seller/item. Distinct from the main filterable listings table on
+	// purpose, even though the same rows also appear mixed into it — this is
+	// the dedicated place to look.
 	function renderMarketplaceSection(rows){
-		rows = rows.filter(function(r){ return r.marketplaceType === "auction"; }); // the marketplace was removed: only upcoming auction lots
+		rows = rows.filter(function(r){ return r.marketplaceType === "auction"; }); // only upcoming auction lots (player posts were removed)
 		if(!rows.length) return "";
 		var rowsHtml = rows.map(function(r){
 			var auction = r.marketplaceType === "auction";
@@ -537,8 +537,8 @@
 	}
 	function pricePerItem(r){ return priceInDiamonds(r) / (r.stackSize || 1); }
 
-	// The marketplace was removed, so its posts are dropped everywhere (rares in
-	// an upcoming auction come through the same flag and stay).
+	// Player-to-player posts were removed, so they're dropped everywhere (rares
+	// in an upcoming auction come through the same flag and stay).
 	function notMarketplacePost(r){ return !r.marketplace || r.marketplaceType === "auction"; }
 
 	// ---------------- shared: non-English name normalization ----------------
@@ -582,10 +582,10 @@
 			position: String(raw.position||""),
 			lastSeen: String(raw.lastSeen||""),
 			availableSince: String(raw.availableSince||""),
-			// Marketplace posts (selling/lookingFor) are merged into GET
-			// /listings tagged this way — see worker.js's handleGetListings.
-			// Not stripping these is why renderMarketplaceSection can tell
-			// them apart from real shop listings sharing the same array.
+			// Auction lots (and old player posts, which get filtered out) are
+			// merged into GET /listings tagged this way — see worker.js's
+			// handleGetListings. Not stripping these is why renderMarketplaceSection
+			// can tell them apart from real shop listings sharing the same array.
 			marketplace: raw.marketplace === true,
 			marketplaceType: raw.marketplaceType || null,
 			marketplaceListingId: raw.marketplaceListingId || null,
@@ -932,10 +932,10 @@
 		setupProfileTabs(marketHtml);
 	}
 
-	// ---------------- tabs: Shop | Mapart | Collection | Marketplace ----------------
+	// ---------------- tabs: Shop | Mapart | Collection | Auctions ----------------
 	// One page for a player: their shop (this world), the mapart they made or
 	// commissioned (with commission info), their public collection and their
-	// marketplace activity. The extra tabs only appear when there's something in them.
+	// upcoming auction lots. The extra tabs only appear when there's something in them.
 	function setupProfileTabs(marketHtml){
 		var app = document.getElementById("app");
 		var layout = app.querySelector(".layout");
@@ -979,7 +979,7 @@
 				head.insertAdjacentHTML("beforeend", '<a href="#mapart" class="comm-pill open" data-goto="mapart" style="text-decoration:none;">&#127912; Open for commissions</a>');
 				head.querySelector("[data-goto]").addEventListener("click", function(e){ e.preventDefault(); show("mapart"); });
 			}
-			if(p.jobRating && head){
+			if(false && p.jobRating && head){ // ratings from the old job board, which is gone
 				var jrUp = p.jobRating.up, jrDown = p.jobRating.down, jrTotal = jrUp + jrDown;
 				head.insertAdjacentHTML("beforeend",
 					'<span class="seller-rating" title="Rated from thumbs up/down on this player\'s job posts">'+
@@ -1007,7 +1007,7 @@
 				var cn = (p.collection.counts || []).reduce(function(a, c){ return a + c.n; }, 0);
 				if(cn) tabs.push({ key: "collection", label: "Collection", n: cn });
 			}
-			// the marketplace was removed, so no Marketplace tab, only upcoming auction lots
+			// only upcoming auction lots get a tab (player posts were removed)
 			if(marketHtml) tabs.push({ key: "market", label: "Auctions", n: 0 });
 			draw();
 		}).catch(function(){});

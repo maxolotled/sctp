@@ -14,10 +14,10 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Read-only counterpart to ShopUploader — GET-only, no auth (all of these are
- * the same public unauthenticated endpoints the website itself calls), used
- * to power the in-game item library GUI. Same HttpClient/Gson pattern as
- * ShopUploader, just without ever needing to serialize an outgoing body.
+ * Counterpart to ShopUploader — no auth (all of these are the same public
+ * unauthenticated endpoints the website itself calls), used to power the
+ * in-game screens. Same HttpClient/Gson pattern as ShopUploader; the only
+ * thing it sends is postJson (a library barrel you closed, LibraryReports).
  */
 public final class WebDataClient {
 
@@ -147,6 +147,17 @@ public final class WebDataClient {
 
 	public static CompletableFuture<UpdateNotice> fetchUpdateNotice() {
 		return getJson(API_BASE + "/update-notice", UpdateNotice.class);
+	}
+
+	/** POSTs a JSON body to the API (no auth: public endpoints only, e.g. /library/report). Completes with the HTTP status. */
+	public static CompletableFuture<Integer> postJson(String path, String json) {
+		HttpRequest request = HttpRequest.newBuilder()
+				.uri(URI.create(API_BASE + path))
+				.header("Content-Type", "application/json")
+				.POST(HttpRequest.BodyPublishers.ofString(json))
+				.timeout(Duration.ofSeconds(15))
+				.build();
+		return CLIENT.sendAsync(request, HttpResponse.BodyHandlers.discarding()).thenApply(HttpResponse::statusCode);
 	}
 
 	/** Downloads raw bytes — used for item/avatar textures (not JSON). */

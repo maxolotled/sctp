@@ -41,8 +41,8 @@
 	function setSession(s) { try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch (e) {} }
 	function clearSession() { try { localStorage.removeItem(SESSION_KEY); } catch (e) {} }
 
-	// Small public surface so a page's own script can read login state (the
-	// marketplace page and admin.html both need this) and react to changes.
+	// Small public surface so a page's own script can read login state (e.g.
+	// admin.html needs this) and react to changes.
 	window.sctpAccount = { getSession: getSession, API_BASE: API_BASE, clearSession: clearSession, openHelp: openHelp, openLogin: function () { openLogin(); } };
 
 	// Same content for "forgot password" and "can't verify" — there's no
@@ -66,7 +66,7 @@
 
 	function render() {
 		var session = getSession();
-		// Any element marked data-require-auth (e.g. the Marketplace nav link)
+		// Any element marked data-require-auth (e.g. a members-only link)
 		// stays hidden until a session exists — toggled here since render() runs
 		// on mount, login, and logout alike.
 		var authOnly = document.querySelectorAll("[data-require-auth]");
@@ -87,7 +87,7 @@
 		var canManageForms = session.isHeadAdmin || (session.permissions && session.permissions.indexOf("manageForms") !== -1);
 		var canRunAuctions = session.isHeadAdmin || (session.permissions && session.permissions.indexOf("auctions") !== -1);
 		var html = '<a href="/s/' + encodeURIComponent((session.mcUsername || session.username || "").replace(/^\./, "")) + '">My Profile</a>';
-		// no Notifications / My Marketplace: the marketplace was removed
+		// no Notifications entry: player-to-player trading was removed
 		html += '<a href="/stats/mine/">My Shop Statistics</a>';
 		html += '<a href="/mapart/manage/">Mapart Management</a>';
 		html += '<a href="/collection/">My Collection</a>';

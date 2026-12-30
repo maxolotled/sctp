@@ -95,7 +95,7 @@
 				"All shops will now close at 5pm for the snail's nap",
 				"New currency just dropped: carrots",
 				"Scientists confirm the Pride Ducks are, in fact, ducks",
-				"The Marketplace now accepts payment in compliments",
+				"RentARare now lends out the snail. Please return it within 3 days",
 				"Honeybee and Firefly announce merger into Honeyfly",
 				"Happy April Fools' from SCTP 🤡"
 			];
@@ -147,7 +147,7 @@
 		}
 
 		// 3. Silly nav names (the links themselves still go where they always did).
-		var NAV = { "Home": "Hoem", "Items": "Stuff", "Marketplace": "Flea Market", "More": "Moar", "Info": "Lore", "Rare-dle": "Rare-dle 2" };
+		var NAV = { "Home": "Hoem", "Items": "Stuff", "RAR/TL": "RAWR/TL", "More": "Moar", "Info": "Lore", "Rare-dle": "Rare-dle 2" };
 		function renameNav() {
 			var mount = document.getElementById("siteNavMount");
 			if (!mount) return;

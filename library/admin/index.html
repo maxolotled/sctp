@@ -56,6 +56,7 @@
 	.pill{font:600 11px var(--font-body);padding:2px 8px;border-radius:999px;white-space:nowrap;border:1px solid transparent;}
 	.pill.available{color:var(--ok);background:rgba(var(--ok-rgb),.12);border-color:rgba(var(--ok-rgb),.35);}
 	.pill.rented{color:var(--warn);background:rgba(var(--warn-rgb),.12);border-color:rgba(var(--warn-rgb),.35);}
+	.pill.unavailable{color:var(--bad);background:rgba(var(--bad-rgb),.10);border-color:rgba(var(--bad-rgb),.3);}
 	.pill.missing{color:var(--bad);background:rgba(var(--bad-rgb),.14);border-color:rgba(var(--bad-rgb),.4);}
 	.pill.unscanned,.pill.empty,.pill.manual{color:var(--muted);background:var(--panel-alt);border-color:var(--line);}
 	.btn{appearance:none;border:1px solid var(--line);background:var(--panel-alt);color:var(--text);font:600 12px var(--font-body);padding:5px 10px;border-radius:7px;cursor:pointer;white-space:nowrap;}
@@ -143,7 +144,8 @@
 	var world = "firefly", view = "attention", data = null, rareIndex = {}, session = null, personOpen = null, personHist = null, q = "";
 
 	function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
-	function alpha(s){ return String(s || "").toLowerCase().replace(/[^a-z]/g, ""); }
+	function alpha(s){ return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+	function letters(s){ return String(s || "").toLowerCase().replace(/[^a-z]/g, ""); }
 	function ago(iso){
 		if (!iso) return "—";
 		var ms = Math.max(0, Date.now() - Date.parse(iso));
@@ -154,7 +156,7 @@
 	}
 	function dur(ms){ var h = Math.floor(ms / 3600000), d = Math.floor(h / 24); return d ? d + "d " + (h % 24) + "h" : h + "h"; }
 	function when(iso){ if (!iso) return "—"; var d = new Date(iso); return d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }); }
-	function icon(name){ var r = rareIndex[alpha(name)]; return r && r.texture ? '<img class="ic" src="' + esc(r.texture) + '" alt="">' : ""; }
+	function icon(name){ var r = rareIndex[alpha(name)] || rareIndex["~" + letters(name)]; return r && r.texture ? '<img class="ic" src="' + esc(r.texture) + '" alt="">' : ""; }
 	function toast(text, err){
 		var m = document.getElementById("msg"); m.textContent = text; m.className = "msg" + (err ? " err" : ""); m.hidden = false;
 		clearTimeout(toast.t); toast.t = setTimeout(function(){ m.hidden = true; }, err ? 6000 : 3000);
@@ -183,13 +185,24 @@
 		return ok;
 	}
 
+	var seq = 0;
 	function load(){
+		var w = world, n = ++seq;
 		document.getElementById("view").innerHTML = '<div class="empty">Loading…</div>';
-		return api("/library/staff/overview?world=" + world).then(function(d){ data = d; render(); }).catch(function(e){
+		return api("/library/staff/overview?world=" + w).then(function(d){ if (n !== seq || w !== world) return; data = d; render(); }).catch(function(e){
+			if (n !== seq || w !== world) return;
 			document.getElementById("view").innerHTML = '<div class="empty">' + esc(e.message) + "</div>";
 		});
 	}
-	function refresh(){ return api("/library/staff/overview?world=" + world).then(function(d){ data = d; render(); }); }
+	function refresh(){
+		var w = world, n = ++seq;
+		return api("/library/staff/overview?world=" + w).then(function(d){
+			if (n !== seq || w !== world) return;
+			var a = document.activeElement, typing = a && a.id === "bq", pos = typing ? a.selectionStart : 0;
+			data = d; render();
+			if (typing) { var el = document.getElementById("bq"); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) {} } }
+		});
+	}
 
 	function allOpen(){
 		var out = [];
@@ -238,9 +251,11 @@
 		var overdue = open.filter(function(x){ return x.r.overdue; });
 		var missing = data.barrels.filter(function(b){ return b.missing > 0; });
 		var unscanned = data.barrels.filter(function(b){ return !b.lastScanAt; });
+		var notIn = data.barrels.filter(function(b){ return b.status === "unavailable"; });
 		var stale = data.barrels.filter(function(b){ return b.lastScanAt && Date.now() - Date.parse(b.lastScanAt) > 3 * 86400000; });
 		return card("Overdue", "Checked out for more than " + data.overdueDays + " days.", outTable(overdue, "Nothing overdue."))
 			+ card("Missing", "Copies that are neither in their barrel, nor on a paper, nor checked out by hand.", missing.length ? barrelTable(missing, true) : '<div class="empty">Nothing missing.</div>')
+			+ (notIn.length ? card("Not in the barrel, no paper", "A mod user closed these barrels with a copy gone and no paper in its place. Only a staff scan marks a copy missing: walk past to check.", barrelTable(notIn)) : "")
 			+ (unscanned.length ? card("Not scanned yet", "Walk past these with scanning on (the same switch as shop scanning) to read them.", barrelTable(unscanned)) : "")
 			+ (stale.length ? card("Not scanned in 3+ days", "What these show may be out of date.", barrelTable(stale)) : "");
 	}
@@ -251,7 +266,7 @@
 	function barrelTable(list, missingCols){
 		return '<div class="scroll"><table><thead><tr><th>Rare</th><th>Status</th><th class="num">In</th><th class="num">Copies</th><th>Renters</th><th>Position</th><th>Last scan</th><th></th></tr></thead><tbody>' +
 			list.map(function(b){
-				var st = { available: "Available", rented: "Rented out", missing: "Missing", unscanned: "Not scanned", empty: "No copies" }[b.status];
+				var st = { available: "Available", rented: "Rented out", missing: "Missing", unscanned: "Not scanned", empty: "No copies", unavailable: "Not in the barrel" }[b.status] || b.status;
 				return "<tr><td>" + icon(b.rareName) + esc(b.rareName) + (b.note ? '<div class="muted" style="font-size:12px">' + esc(b.note) + "</div>" : "") + "</td>" +
 					'<td><span class="pill ' + b.status + '">' + st + "</span>" + (b.missing ? ' <span class="late">' + b.missing + " missing " + ago(b.missingSince) + "</span>" : "") + "</td>" +
 					'<td class="num">' + b.present + '</td><td class="num">' + b.copies + "</td>" +
@@ -308,7 +323,7 @@
 		return card("Setting up", "", '<div class="howto">' +
 			"<p><b>1. Get the add-on.</b> Put the SCTP Library Staff add-on in your mods folder next to SCTP 3.2 or newer (Fabric 26.2 or 26.3). It only works for Minecraft names linked to an sctp.nl account with this permission (" + esc(session.username) + (session.mcUsername ? ", linked to " + esc(session.mcUsername) : "") + ").</p>" +
 			"<p><b>2. Register the barrels.</b> On " + (world === "firefly" ? "Firefly, go to /pw RentARare" : "Honeybee, go to /pw tool_library") + ", press X and open the <b>Manage " + (world === "firefly" ? "RentARare" : "Tool Library") + "</b> tab. Look at a barrel and click <b>Add the barrel I'm looking at</b>, or <b>Add every barrel nearby</b>: each barrel's rare is read from the sign above it (a sign up to 3 blocks up, so both barrels of a stack get it).</p>" +
-			"<p><b>3. Walk past.</b> With scanning on (the same switch as shop scanning), the add-on reads every registered barrel within reach and updates this page: the rare inside = available, every renamed paper = one copy rented by that name.</p>" +
+			"<p><b>3. Walk past.</b> With scanning on (the same switch as shop scanning), the add-on reads every registered barrel within reach and updates this page: the rare inside = available, every renamed paper = one copy rented by that name. Anyone with the SCTP mod (3.2+) also sends what's in a registered barrel when they close it; those only check copies out and in (never mark one missing or change the copies), and show as scanned by \"name (mod user)\".</p>" +
 			"<p><b>Copies</b> grow by themselves when a scan finds more. If a copy is gone for good, <b>Write off</b> lowers the count. Rename a barrel's rare with <b>Edit</b> if its sign is spelled differently from the rare.</p></div>");
 	}
 	function card(title, sub, body){
@@ -318,7 +333,8 @@
 	// ---- dialogs ----
 	var dlg = document.getElementById("dlg"), form = document.getElementById("dlgForm"), onSubmit = null;
 	function openDialog(html, submit){
-		form.innerHTML = html + '<div class="err-text" id="dlgErr"></div><div class="row"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok" id="dlgOk">Save</button></div>';
+		form.innerHTML = html + '<div class="err-text" id="dlgErr"></div><div class="row"><button type="button" class="btn" id="dlgCancel">Cancel</button><button class="btn primary" value="ok" id="dlgOk">Save</button></div>';
+		document.getElementById("dlgCancel").onclick = function(){ dlg.close(); };
 		onSubmit = submit; dlg.showModal();
 		var first = form.querySelector("input,select,textarea"); if (first) first.focus();
 	}
@@ -340,9 +356,9 @@
 		var b = barrelById(id); if (!b) return;
 		openDialog("<h3>Edit barrel</h3><p class=\"pos\" style=\"margin:0\">" + b.x + " " + b.y + " " + b.z + (b.signText ? " · sign: " + esc(b.signText) : "") + "</p>" +
 			'<label>Rare<input type="text" name="rareName" required maxlength="80" value="' + esc(b.rareName) + '" list="rareNames"></label>' +
-			'<label>Copies that belong in this barrel<input type="number" name="copies" min="0" max="64" value="' + b.copies + '"></label>' +
+			'<label>Copies that belong in this barrel<input type="number" name="copies" min="0" max="64" step="1" required value="' + b.copies + '"></label>' +
 			'<label>Staff note<textarea name="note" maxlength="300">' + esc(b.note || "") + "</textarea></label>" +
-			'<datalist id="rareNames">' + Object.keys(rareIndex).slice(0, 4000).map(function(k){ return '<option value="' + esc(rareIndex[k].name) + '">'; }).join("") + "</datalist>" +
+			'<datalist id="rareNames">' + Object.keys(rareIndex).filter(function(k){ return k.charAt(0) !== "~"; }).slice(0, 4000).map(function(k){ return '<option value="' + esc(rareIndex[k].name) + '">'; }).join("") + "</datalist>" +
 			'<div><button type="button" class="btn danger" id="rmBarrel">Remove this barrel…</button></div>',
 			function(fd){ return api("/library/staff/barrels/update", { id: id, rareName: fd.get("rareName"), copies: fd.get("copies"), note: fd.get("note") }).then(function(){ toast("Saved."); }); });
 		document.getElementById("rmBarrel").onclick = function(){
@@ -353,13 +369,15 @@
 	function historyDialog(params, title){
 		openDialog("<h3>" + esc(title) + '</h3><div id="histBody" class="muted">Loading…</div>', function(){ return null; });
 		document.getElementById("dlgOk").hidden = true;
+		var body = document.getElementById("histBody");
 		api("/library/staff/history?world=" + world + "&" + params).then(function(d){
+			if (document.getElementById("histBody") !== body) return; // that dialog is gone
 			var rows = d.rentals || [];
-			document.getElementById("histBody").innerHTML = rows.length ? '<div class="scroll" style="max-height:60vh"><table><thead><tr><th>Rare / who</th><th>Out</th><th>Back</th><th>Time</th></tr></thead><tbody>' + rows.map(function(r){
+			body.innerHTML = rows.length ? '<div class="scroll" style="max-height:60vh"><table><thead><tr><th>Rare / who</th><th>Out</th><th>Back</th><th>Time</th></tr></thead><tbody>' + rows.map(function(r){
 				var ms = (r.inAt ? Date.parse(r.inAt) : Date.now()) - Date.parse(r.outAt);
 				return "<tr><td>" + icon(r.rareName) + esc(r.rareName) + '<div class="muted" style="font-size:12px">' + esc(r.person) + (r.source === "manual" ? " · by hand" : "") + "</div></td><td class=\"muted\">" + when(r.outAt) + "</td><td>" + (r.inAt ? '<span class="muted">' + when(r.inAt) + "</span>" : '<span class="pill rented">out</span>') + "</td><td>" + (ms > data.overdueDays * 86400000 ? '<span class="late">' + dur(ms) + "</span>" : dur(ms)) + "</td></tr>";
 			}).join("") + "</tbody></table></div>" : "No rentals yet.";
-		}).catch(function(e){ document.getElementById("histBody").textContent = e.message; });
+		}).catch(function(e){ if (document.getElementById("histBody") === body) body.textContent = e.message; });
 	}
 
 	document.getElementById("view").addEventListener("click", function(e){
@@ -393,7 +411,10 @@
 	document.getElementById("refresh").addEventListener("click", function(){ load().then(function(){ toast("Up to date."); }); });
 
 	fetch("/data/rare-items.json").then(function(r){ return r.json(); }).then(function(list){
-		list.forEach(function(r){ if (!rareIndex[alpha(r.name)]) rareIndex[alpha(r.name)] = r; });
+		list.forEach(function(r){
+			if (!rareIndex[alpha(r.name)]) rareIndex[alpha(r.name)] = r;
+			if (!rareIndex["~" + letters(r.name)]) rareIndex["~" + letters(r.name)] = r;
+		});
 		if (data) render();
 	}).catch(function(){});
 

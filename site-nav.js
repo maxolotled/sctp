@@ -10,9 +10,8 @@
 	var MAIN = [
 		{ href: "/search/", label: "Search", icon: "&#8981;" },
 		{ href: "/items/", label: "Items" },
-		{ href: "/marketplace/", label: "Marketplace" },
+		{ href: "/library/", label: "RAR/TL" },
 		{ href: "/mapart/", label: "Mapart" },
-		{ href: "/library/", label: "Library" },
 		{ href: "/rare-dle/", label: "Rare-dle", cta: true }
 	];
 	var MORE = [

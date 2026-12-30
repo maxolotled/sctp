@@ -20,8 +20,6 @@ public abstract class UiScreen extends Screen {
 
 	protected final Screen parent;
 	private final Section section;
-	/** An add-on's tab (see AddonTabs) this screen lights up instead of a section, or null. */
-	private final String addonTabId;
 
 	private int titleLeft;
 	private int titleRight;
@@ -30,18 +28,15 @@ public abstract class UiScreen extends Screen {
 		super(Component.literal(title));
 		this.parent = parent;
 		this.section = section;
-		this.addonTabId = null;
 	}
 
-	/** For an add-on's screens: lights up its own tab (registered with AddonTabs) in the top bar. */
-	protected UiScreen(String title, Screen parent, String addonTabId) {
-		super(Component.literal(title));
-		this.parent = parent;
-		this.section = null;
-		this.addonTabId = addonTabId;
+	/** For an add-on's screens (no section of SCTP's own): override addonTabId() to light up the add-on's tab. */
+	protected UiScreen(String title, Screen parent) {
+		this(title, parent, (Section) null);
 	}
 
-	public String addonTabId() { return addonTabId; }
+	/** An add-on's tab (registered with AddonTabs) this screen lights up in the top bar instead of a section, or null. */
+	public String addonTabId() { return null; }
 
 	// ---- layout ----------------------------------------------------------
 
@@ -82,7 +77,7 @@ public abstract class UiScreen extends Screen {
 						addRenderableWidget(new UiButton(nx, 4, NAV_W - 2, 20, "", UiButton.Style.NAV, () -> goAddon(t))
 								.icon(t.icon().get())
 								.tooltip(t.labelText() + (t.descriptionText().isEmpty() ? "" : " — " + t.descriptionText()))
-								.selected(() -> t.id().equals(addonTabId)));
+								.selected(() -> t.id().equals(addonTabId())));
 						nx += NAV_W;
 					}
 				}
@@ -108,7 +103,7 @@ public abstract class UiScreen extends Screen {
 	}
 
 	private void goAddon(com.snailtools.shoplogger.api.AddonTabs.Tab tab) {
-		if (tab.id().equals(addonTabId)) return;
+		if (tab.id().equals(addonTabId())) return;
 		minecraft.setScreenAndShow(tab.open(new com.snailtools.shoplogger.gui.HomeScreen()));
 	}
 

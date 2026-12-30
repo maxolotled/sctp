@@ -29,6 +29,9 @@ public final class WatchlistJoinCheck {
 
 	/** Call every tick — runs exactly once per join, as soon as the world is actually known. */
 	public static void tick(Minecraft client) {
+		// RentARare / Tool Library: barrels you open, and the daily return reminder (both wait for the world themselves)
+		com.snailtools.shoplogger.library.LibraryReports.tick(client);
+		com.snailtools.shoplogger.library.LibraryReminders.tick(client);
 		if (!pending || client.player == null) return;
 		if (WorldSelection.get() == null) return; // wait for WorldDetector to finish
 		// only on Snailcraft itself (a real "Current World:" read on this connection),

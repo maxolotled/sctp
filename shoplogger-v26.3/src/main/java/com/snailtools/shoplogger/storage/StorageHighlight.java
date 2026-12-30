@@ -181,7 +181,7 @@ public final class StorageHighlight {
 			targets.removeIf(b -> !known.contains(b) || (waitingMode && !b.waiting()));
 			if (needs != null && tickCount % 20 == 0) {
 				// what you've picked up since, and what the containers hold now: colours follow, empty ones go dark
-				needs.removeIf(com.snailtools.shoplogger.notepad.Notepad.Need::complete);
+				needs.removeIf(n -> n.complete() || !com.snailtools.shoplogger.notepad.Notepad.shopping().contains(n));
 				java.util.Map<StorageIndex.Box, Integer> col = litematicaColors(targets, needs);
 				targets.retainAll(col.keySet());
 				colors.clear();
@@ -231,7 +231,8 @@ public final class StorageHighlight {
 		if (list == null || stack.isEmpty()) return false;
 		StorageIndex.Item it = new StorageIndex.Item(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
 				com.snailtools.shoplogger.ShopEntryFactory.displayNameFor(stack), stack.getCount());
-		for (com.snailtools.shoplogger.notepad.Notepad.Need n : list) if (!n.complete() && StorageIndex.matches(it, n.base, n.name)) return true;
+		for (com.snailtools.shoplogger.notepad.Notepad.Need n : list)
+			if (!n.complete() && com.snailtools.shoplogger.notepad.Notepad.shopping().contains(n) && StorageIndex.matches(it, n.base, n.name)) return true;
 		List<net.minecraft.world.item.ItemStack> inside = com.snailtools.shoplogger.ShopEntryFactory.readShulkerContents(stack);
 		if (inside == null) inside = com.snailtools.shoplogger.ShopEntryFactory.readBundleContents(stack);
 		if (inside != null) for (net.minecraft.world.item.ItemStack s : inside) if (holdsNeeded(s)) return true;

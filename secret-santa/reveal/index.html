@@ -284,7 +284,7 @@
 		if(w.value != null) meta += '<span class="val" title="SCTP\'s suggested value, from ' + esc(w.basis || "Firefly listings") + '">' + esc(S.fmtValue(w, w.value)) + '</span>';
 		var where = "";
 		if(w.kind === "rare" || w.kind === "item"){
-			var n = (w.shopCount || 0) + (w.posts ? w.posts.length : 0);
+			var n = w.shopCount || 0;
 			meta += '<span>' + (n ? n + ' place' + (n === 1 ? '' : 's') + ' to buy' : 'not for sale right now') + '</span>';
 		}
 		var cls = w.claim === "other" ? " is-taken" : w.claim === "you" ? " is-mine" : "";
@@ -345,13 +345,6 @@
 					: (w.whereToBuy ? '<div>Where to buy: <b>' + esc(w.whereToBuy) + '</b></div>' : '') + (w.price != null ? '<div>Price: <b>' + esc(w.price) + '</b></div>' : '')) +
 				(w.slug ? '<div style="margin-top:6px;"><a href="/mapart/' + encodeURIComponent(w.slug) + '" target="_blank" rel="noopener">Open on SCTP</a></div>' : '') +
 				'</div></div>';
-		}
-		if(w.posts && w.posts.length){
-			html += '<h4>Marketplace posts</h4><ul style="margin:0;padding-left:18px;">' + w.posts.map(function(p){
-				var price = p.askingPrice != null ? S.fmtMoney(p.askingPrice, p.askingCurrency) : p.startingBid != null ? "bids from " + S.fmtMoney(p.startingBid, p.startingBidCurrency) : "make an offer";
-				return '<li>' + esc(p.seller) + (p.quantity > 1 ? ' &middot; ' + esc(p.quantity) + '&times;' : '') + ' &middot; ' + esc(price) +
-					' &middot; <a href="/marketplace/#listing=' + encodeURIComponent(p.id) + '" target="_blank" rel="noopener">View</a></li>';
-			}).join("") + '</ul>';
 		}
 		if(w.kind === "text"){
 			html += '<p style="margin:0;">A wish in their own words. <a href="/search/?q=' + encodeURIComponent(w.text) + '" target="_blank" rel="noopener">Search SCTP for it</a></p>';

@@ -314,27 +314,6 @@
 		</details>
 
 		<details class="category">
-		<summary>Marketplace</summary>
-		<div class="category-body">
-
-		<section data-perm="marketplaceListings">
-		<details class="section-toggle">
-		<summary>Marketplace moderation</summary>
-		<div class="meta" style="margin-bottom:8px;">Look up a poster's listings (any status) by their exact username — remove one that breaks the rules; the poster gets notified why.</div>
-		<div class="card">
-			<label for="marketplaceModSearchUsername">Poster's username</label>
-			<input type="text" id="marketplaceModSearchUsername" placeholder="exact username, then press Enter" style="width:100%;margin:6px 0;background:var(--panel-alt);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px;">
-			<button id="marketplaceModSearchBtn" type="button" style="background:var(--accent);color:var(--accent-ink);border:none;font-weight:600;">Search</button>
-			<div class="err" id="marketplaceModSearchErr"></div>
-		</div>
-		<div id="marketplaceModList"></div>
-		</details>
-		</section>
-
-		</div>
-		</details>
-
-		<details class="category">
 		<summary>Settings &amp; accounts</summary>
 		<div class="category-body">
 
@@ -466,7 +445,7 @@
 			<input type="password" id="newAdminPassword" style="width:100%;margin:6px 0;background:var(--panel-alt);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px;">
 			<label for="newAdminMcUsername">Minecraft username (optional — link now or later)</label>
 			<input type="text" id="newAdminMcUsername" style="width:100%;margin:6px 0;background:var(--panel-alt);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px;">
-			<div class="meta" style="margin:8px 0 4px;">Admin permissions (leave all unchecked for a plain marketplace account)</div>
+			<div class="meta" style="margin:8px 0 4px;">Admin permissions (leave all unchecked for a plain player account)</div>
 			<div id="newAdminPerms" style="display:flex;flex-wrap:wrap;gap:10px;"></div>
 			<label style="display:flex;align-items:center;gap:6px;font-size:13px;margin-top:10px;">
 				<input type="checkbox" id="newAdminIsHead"> Head admin (full access, can manage other admins, ignores the permissions above)
@@ -576,15 +555,15 @@
 			<label for="tipTitle">Title (small label at top)</label>
 			<input type="text" id="tipTitle" value="TIP OF THE WEEK" style="width:100%;margin:6px 0;background:var(--panel-alt);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px;">
 			<label for="tipHeader1">Header (white)</label>
-			<input type="text" id="tipHeader1" placeholder="e.g. Advertise on the" style="width:100%;margin:6px 0;background:var(--panel-alt);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px;">
+			<input type="text" id="tipHeader1" placeholder="e.g. Borrow a rare at" style="width:100%;margin:6px 0;background:var(--panel-alt);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px;">
 			<label for="tipHeader2">Header 2 (colored)</label>
-			<input type="text" id="tipHeader2" placeholder="e.g. Marketplace" style="width:100%;margin:6px 0;background:var(--panel-alt);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px;">
+			<input type="text" id="tipHeader2" placeholder="e.g. RAR/TL" style="width:100%;margin:6px 0;background:var(--panel-alt);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px;">
 			<label for="tipBody">Body text</label>
 			<textarea id="tipBody" rows="3" placeholder="Wraps automatically to fit the poster." style="width:100%;margin:6px 0;background:var(--panel-alt);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-family:inherit;font-size:14px;"></textarea>
 			<label for="tipCircleText">Circle text (the pill badge)</label>
 			<input type="text" id="tipCircleText" placeholder="e.g. 350+ players reached" style="width:100%;margin:6px 0;background:var(--panel-alt);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px;">
 			<label for="tipFooterText">Bottom-left text</label>
-			<input type="text" id="tipFooterText" placeholder="e.g. sctp.nl/marketplace" style="width:100%;margin:6px 0;background:var(--panel-alt);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px;">
+			<input type="text" id="tipFooterText" placeholder="e.g. sctp.nl/library" style="width:100%;margin:6px 0;background:var(--panel-alt);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px;">
 			<button id="tipGenerateBtn" type="button" style="background:var(--accent);color:var(--accent-ink);border:none;font-weight:600;margin-top:10px;">Generate</button>
 			<button id="tipDownloadBtn" type="button" style="margin-top:10px;margin-left:8px;" disabled>Download SVG</button>
 			<div id="tipPreviewWrap" style="margin-top:16px;max-width:380px;border:1px solid var(--line);border-radius:12px;overflow:hidden;"></div>
@@ -605,11 +584,11 @@
 
 	var API_BASE = "https://snailcraft-trading-post.snailcraft-trading-post.workers.dev";
 	var EDITABLE_FIELDS = ["itemName","baseItem","price","priceLabel","stackSize","amount","stacksInStock","currency","seller","world","position"];
-	var ALL_PERMS = ["reports","sharedShopRequests","manualListings","blockedSellers","marketplaceListings","updateNotice","suggestions","bugReports","playerReports","manageMapart","manageForms","auctions","siteNotice","secretSanta","shortLinks","hunt","maintenance","rareLibrary"];
+	var ALL_PERMS = ["reports","sharedShopRequests","manualListings","blockedSellers","updateNotice","suggestions","bugReports","playerReports","manageMapart","manageForms","auctions","siteNotice","secretSanta","shortLinks","hunt","maintenance","rareLibrary"];
 	var PERM_LABELS = {
 		reports: "Reports", sharedShopRequests: "Shared-shop requests",
 		manualListings: "Manual listings", blockedSellers: "Blocked sellers",
-		marketplaceListings: "Marketplace listings", updateNotice: "Update notice",
+		updateNotice: "Update notice",
 		suggestions: "Suggestions", bugReports: "Bug reports", playerReports: "Player reports",
 		manageMapart: "Manage mapart (edit artist/original artist/world/category, mapart reports)",
 		manageForms: "Manage forms (create/edit forms, view responses) — see /admin-forms.html",
@@ -637,9 +616,6 @@
 	var bannedListings = [];
 	var admins = [];
 	var adminsSearched = false; // distinguishes "haven't searched yet" from "searched, found nothing"
-	var marketplaceListings = [];
-	var marketplaceModSearched = false; // same "haven't searched yet" vs "found nothing" distinction as adminsSearched
-	var lastMarketplaceModSearch = "";
 	var updateNotice = null;
 	var siteNotice = null;
 	var maintenance = null;
@@ -741,7 +717,6 @@
 		renderBlockedSellers();
 		renderBannedListings();
 		renderAdmins();
-		renderMarketplaceMod();
 		renderUpdateNotice();
 		renderMaintenance();
 		renderSiteNotice();
@@ -1089,57 +1064,6 @@
 		}
 	}
 
-	function renderMarketplaceMod(){
-		var host = document.getElementById("marketplaceModList");
-		if(!host) return;
-		if(!marketplaceListings.length){
-			host.innerHTML = marketplaceModSearched
-				? '<div class="empty">No listings from that username.</div>'
-				: '<div class="empty">Search a poster\'s username above to see their listings here.</div>';
-			return;
-		}
-		host.innerHTML = marketplaceListings.map(function(l){
-			var priceText = l.type === "selling"
-				? [l.askingPrice != null ? l.askingPrice + " " + esc(l.askingCurrency) + " asking" : null, l.startingBid != null ? l.startingBid + " " + esc(l.startingBidCurrency) + " starting bid" : null].filter(Boolean).join(" · ")
-				: (l.budget != null ? l.budget + " " + esc(l.budgetCurrency) + " budget" : "—");
-			return '<div class="card" style="margin-bottom:10px;">'+
-				'<div><b>'+esc(l.itemName)+'</b> — '+esc(l.type)+' — '+esc(l.world)+' — qty '+esc(l.quantity)+'</div>'+
-				'<div class="meta">'+priceText+' · posted by '+esc(l.accountUsername)+' · status: '+esc(l.status)+(l.closedReason ? ' ('+esc(l.closedReason)+')' : '')+'</div>'+
-				(l.status === "active" ? '<button type="button" class="deny" data-remove-listing="'+esc(l.id)+'" style="margin-top:6px;">Remove</button>' : '')+
-			'</div>';
-		}).join("");
-		host.querySelectorAll("[data-remove-listing]").forEach(function(btn){
-			btn.addEventListener("click", function(){
-				var reason = prompt("Reason for removing this listing?") || "";
-				api("/admin/marketplace/listings/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: btn.getAttribute("data-remove-listing"), reason: reason }) })
-					.then(refreshMarketplaceModSearch).catch(function(err){ alert(err.message); });
-			});
-		});
-	}
-
-	async function searchMarketplaceMod(){
-		var username = document.getElementById("marketplaceModSearchUsername").value.trim();
-		if(!username) return;
-		lastMarketplaceModSearch = username;
-		await runMarketplaceModSearch(username);
-	}
-	// Same reasoning as refreshAdminSearch — re-fetches the username that was
-	// actually searched, not whatever's currently typed in the box.
-	async function refreshMarketplaceModSearch(){
-		if(lastMarketplaceModSearch) await runMarketplaceModSearch(lastMarketplaceModSearch);
-	}
-	async function runMarketplaceModSearch(username){
-		var errEl = document.getElementById("marketplaceModSearchErr");
-		errEl.textContent = "";
-		try {
-			marketplaceListings = await api("/admin/marketplace/listings?username=" + encodeURIComponent(username));
-			marketplaceModSearched = true;
-			renderMarketplaceMod();
-		} catch(err){
-			errEl.textContent = "Failed: " + err.message;
-		}
-	}
-
 	// ---------------- marketing studio ----------------
 	// Every template collects a few fields, builds a picture "spec" and hands it to
 	// the shared image studio (share-studio.js) for size / style / layout choices.
@@ -1160,6 +1084,18 @@
 		if(m.price) details.push("Price: " + m.price);
 		return { type: "feature", eyebrow: eyebrow, title: m.title, subtitle: mkBy(m), details: details, imageUrl: mkMapartUrl(m), pixel: true, footerUrl: "sctp.nl/mapart/" + m.slug, filename: "mapart-" + m.slug };
 	}
+	// RentARare (Firefly) + Tool Library (Honeybee) added up: {rares, available}, or null if neither loads
+	function mkLibraryTotals(){
+		return Promise.all([mkLoad("libFirefly", API_BASE + "/library?world=firefly"), mkLoad("libHoneybee", API_BASE + "/library?world=honeybee")]).then(function(r){
+			var t = null;
+			r.forEach(function(d){
+				if(!d || !d.totals) return;
+				t = t || { rares: 0, available: 0 };
+				t.rares += d.totals.rares || 0; t.available += d.totals.available || 0;
+			});
+			return t;
+		});
+	}
 	var MK = [
 		{ id: "announce", label: "Announcement (headline + feature chips)", fields: [
 			{ k: "eyebrow", label: "Small line above", def: "Snailcraft Trading Post" }, { k: "headline", label: "Headline", def: "SCTP 2.0" },
@@ -1178,13 +1114,12 @@
 		{ id: "numbers", label: "By the numbers (live stats)", fields: [
 			{ k: "eyebrow", label: "Small line above", def: "By the numbers" }, { k: "headline", label: "Headline", def: "Snailcraft Trading Post" }, { k: "subline", label: "Subline", def: "Live from the shop scanner" } ],
 		  build: function(v){
-			return Promise.all([mkLoad("listings", API_BASE + "/listings"), mkLoad("mapart", API_BASE + "/mapart"), mkLoad("market", API_BASE + "/marketplace/listings")]).then(function(r){
+			return Promise.all([mkLoad("listings", API_BASE + "/listings"), mkLoad("mapart", API_BASE + "/mapart"), mkLibraryTotals()]).then(function(r){
 				var ls = Array.isArray(r[0]) ? r[0] : [], sellers = {}, items = {};
 				ls.forEach(function(x){ sellers[String(x.seller).toLowerCase()] = 1; items[String(x.baseItem).toLowerCase()] = 1; });
 				var stats = [{ value: mkFmt(ls.length), label: "listings" }, { value: mkFmt(Object.keys(sellers).length), label: "sellers" }, { value: mkFmt(Object.keys(items).length), label: "distinct items" }];
 				if(Array.isArray(r[1])) stats.push({ value: mkFmt(r[1].length), label: "mapart catalogued" });
-				var ml = Array.isArray(r[2]) ? r[2] : (r[2] && r[2].listings) || null;
-				if(ml) stats.push({ value: mkFmt(ml.length), label: "open marketplace listings" });
+				if(r[2] && r[2].rares) stats.push({ value: mkFmt(r[2].rares), label: "rares to borrow at RAR/TL" });
 				return { type: "stats", eyebrow: v.eyebrow, title: v.headline, subtitle: v.subline, stats: stats, footerUrl: "sctp.nl", filename: "by-the-numbers" };
 			}); } },
 		{ id: "mapartOne", label: "Mapart spotlight (pick any piece)", fields: [
@@ -1224,14 +1159,14 @@
 			var sub = [v.released, v.from, v.slot, v.category].filter(Boolean).join("  \u00b7  ");
 			return Promise.resolve({ type: "grid", eyebrow: "Snailcraft rares", title: v.headline, subtitle: (sub ? sub + "  \u00b7  " : "") + list.length + " item" + (list.length === 1 ? "" : "s"), gridAspect: 0.86, footerUrl: "sctp.nl/items", filename: "rare-set",
 				items: list.slice(0, n).map(function(r){ return { name: r.name, imageUrl: r.texture, pixel: true }; }) }); } },
-		{ id: "market", label: "Marketplace promo", fields: [
-			{ k: "headline", label: "Headline", def: "The SCTP Marketplace" }, { k: "subline", label: "Subline", def: "Buy, sell and trade with other players, take bids, and find helpers with jobs.", wide: true },
-			{ k: "chips", label: "Chips (one per line)", type: "area", def: "Post listings\nTake bids\nJobs board\nShare links", wide: true } ],
+		{ id: "library", label: "RAR/TL promo (RentARare & Tool Library)", fields: [
+			{ k: "headline", label: "Headline", def: "RentARare & Tool Library" }, { k: "subline", label: "Subline", def: "Borrow rares on Firefly and Honeybee. See what's in and who has what.", wide: true },
+			{ k: "chips", label: "Chips (one per line)", type: "area", def: "Firefly: /pw RentARare\nHoneybee: /pw tool_library\nLive availability\nBarrel map", wide: true } ],
 		  build: function(v){
-			return mkLoad("market", API_BASE + "/marketplace/listings").then(function(d){
-				var ml = Array.isArray(d) ? d : (d && d.listings) || null, chips = mkLines(v.chips);
-				if(ml && ml.length) chips.unshift(mkFmt(ml.length) + " open listings right now");
-				return { type: "announce", eyebrow: "Marketplace", title: v.headline, subtitle: v.subline, chips: chips, footerUrl: "sctp.nl/marketplace", filename: "marketplace" };
+			return mkLibraryTotals().then(function(t){
+				var chips = mkLines(v.chips);
+				if(t && t.available) chips.unshift(mkFmt(t.available) + " available right now");
+				return { type: "announce", eyebrow: "RAR/TL", title: v.headline, subtitle: v.subline, chips: chips, footerUrl: "sctp.nl/library", filename: "rar-tl" };
 			}); } },
 		{ id: "mod", label: "Mod release / download", fields: [
 			{ k: "version", label: "Version", def: "2.0" }, { k: "note", label: "Subline", def: "Now with a built-in mapart scanner, better watchlist and in-game reporting.", wide: true },
@@ -1702,7 +1637,7 @@
 			'</label>';
 		}).join("");
 		return '<div class="card">'+
-			'<div class="title">'+esc(a.username)+(checks ? '' : ' <span class="badge">marketplace-only</span>')+'</div>'+
+			'<div class="title">'+esc(a.username)+'</div>'+
 			'<div class="meta">created '+esc(a.createdAt)+' by '+esc(a.createdBy)+'</div>'+
 			mcStatusLine(a)+
 			'<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;">'+checks+'</div>'+
@@ -2512,8 +2447,6 @@
 	document.getElementById("createAdminBtn").addEventListener("click", createAdmin);
 	document.getElementById("adminSearchBtn").addEventListener("click", searchAdmin);
 	document.getElementById("adminSearchUsername").addEventListener("keydown", function(e){ if(e.key === "Enter") searchAdmin(); });
-	document.getElementById("marketplaceModSearchBtn").addEventListener("click", searchMarketplaceMod);
-	document.getElementById("marketplaceModSearchUsername").addEventListener("keydown", function(e){ if(e.key === "Enter") searchMarketplaceMod(); });
 	document.getElementById("runSnapshotBtn").addEventListener("click", runSnapshotNow);
 	renderTipStyleSeg();
 	document.getElementById("tipGenerateBtn").addEventListener("click", generateTipPoster);

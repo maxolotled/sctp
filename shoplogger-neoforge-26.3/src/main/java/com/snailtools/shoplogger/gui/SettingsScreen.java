@@ -139,7 +139,9 @@ public class SettingsScreen extends UiScreen {
 							List.of(Boolean.TRUE, Boolean.FALSE), ScanChatLogger::isSingleLine, ScanChatLogger::setSingleLine,
 							v -> v ? "Single line" : "Multiple lines"),
 					SettingRow.toggle("Shop info on visit", "Send /shops plot info at a shop (max once an hour each)",
-							ShopVisitAlert::isShopInfoOnVisitEnabled, ShopVisitAlert::setShopInfoOnVisitEnabled));
+							ShopVisitAlert::isShopInfoOnVisitEnabled, ShopVisitAlert::setShopInfoOnVisitEnabled),
+					SettingRow.toggle("Library barrel updates", "When you close a RentARare / Tool Library barrel, send what's in it to sctp.nl so the library is up to date",
+							com.snailtools.shoplogger.library.LibraryReports::isEnabled, com.snailtools.shoplogger.library.LibraryReports::setEnabled));
 			case ALERTS -> List.of(
 					SettingRow.toggle("New-item alerts", "Tell me when a shop has something new",
 							ShopVisitAlert::isEnabled, ShopVisitAlert::setEnabled),
@@ -147,6 +149,8 @@ public class SettingsScreen extends UiScreen {
 							ShopVisitAlert::isRaresOnly, ShopVisitAlert::setRaresOnly),
 					SettingRow.toggle("Own-shop sale alerts", "Tell me when something sells from my shop",
 							OwnShopSaleTracker::isMessagesEnabled, OwnShopSaleTracker::setMessagesEnabled),
+					SettingRow.toggle("Library return reminders", "Tell me in chat when a rare I borrowed from RentARare or the Tool Library is due back (once a day)",
+							com.snailtools.shoplogger.library.LibraryReminders::isEnabled, com.snailtools.shoplogger.library.LibraryReminders::setEnabled),
 					SettingRow.toggle("Confirm expensive buys", "Click twice to buy from a shop at or above the price below",
 							BuyConfirm::isEnabled, BuyConfirm::setEnabled),
 					SettingRow.stepper("Confirm from", "Shop price that needs a second click",

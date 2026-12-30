@@ -124,15 +124,15 @@
 <div class="wrap hero">
 	<p class="kicker">Onboarding &middot; Website</p>
 	<h2>Everything the site can do, in one guided tour</h2>
-	<p>SCTP tracks every shop on the server automatically via the SCTP mod, then gives you search, price history, a mapart catalog, a player-to-player marketplace, collections, profiles and a daily rare-guessing game on top of it. This page walks through all of it with real screenshots &mdash; skim the list on the left or just scroll.</p>
+	<p>SCTP tracks every shop on the server automatically via the SCTP mod, then gives you search, price history, a mapart catalog, RentARare &amp; the Tool Library (RAR/TL), collections, profiles and a daily rare-guessing game on top of it. This page walks through all of it with real screenshots &mdash; skim the list on the left or just scroll.</p>
 	<div class="hero-actions">
 		<a class="btn" href="/">Open the Trading Post &rarr;</a>
 		<a class="btn-ghost" href="/onboarding/mod">Set up the mod instead &rarr;</a>
 	</div>
 	<div class="hero-meta">
 		<span><b>No install needed</b> &mdash; the site works in any browser</span>
-		<span><b>Free account</b> &mdash; only required for marketplace, collections &amp; Rare-dle</span>
-		<span><b>Updated</b> September 2026</span>
+		<span><b>Free account</b> &mdash; only required for collections &amp; Rare-dle</span>
+		<span><b>Updated</b> December 2026</span>
 	</div>
 </div>
 
@@ -144,19 +144,18 @@
 		<a href="#item-detail"><span class="toc-num">04</span>Price history</a>
 		<a href="#mapart"><span class="toc-num">05</span>Mapart catalog</a>
 		<a href="#collections"><span class="toc-num">06</span>Collections</a>
-		<a href="#marketplace"><span class="toc-num">07</span>Marketplace items</a>
-		<a href="#jobs"><span class="toc-num">08</span>Jobs &amp; reviews</a>
-		<a href="#profiles"><span class="toc-num">09</span>Shops &amp; profiles</a>
-		<a href="#raredle"><span class="toc-num">10</span>Rare-dle</a>
-		<a href="#mod-link"><span class="toc-num">11</span>Get the mod</a>
-		<a href="#help"><span class="toc-num">12</span>Get help</a>
+		<a href="#library"><span class="toc-num">07</span>RAR/TL</a>
+		<a href="#profiles"><span class="toc-num">08</span>Shops &amp; profiles</a>
+		<a href="#raredle"><span class="toc-num">09</span>Rare-dle</a>
+		<a href="#mod-link"><span class="toc-num">10</span>Get the mod</a>
+		<a href="#help"><span class="toc-num">11</span>Get help</a>
 	</nav>
 
 	<div class="steps">
 
 		<section class="step" id="account">
 			<div class="step-head"><div class="step-num">1</div><h3>Create your account</h3></div>
-			<p class="step-lede">Browsing the site needs nothing at all &mdash; but logging in (top right, any page) unlocks the marketplace, collections, watchlist stuff in the mod, and Rare-dle. Registration takes your real Minecraft username, since that's how the site links your listings and mapart back to you.</p>
+			<p class="step-lede">Browsing the site needs nothing at all &mdash; but logging in (top right, any page) unlocks collections, watchlist stuff in the mod, and Rare-dle. Registration takes your real Minecraft username, since that's how the site links your listings and mapart back to you.</p>
 			<div class="step-body">
 				<div class="shot"><img src="img/register.png" alt="The Register page: choose Java or Bedrock Edition, enter your Minecraft username, set a password." loading="lazy"><div class="shot-cap">/register/</div></div>
 				<div class="notes">
@@ -171,11 +170,11 @@
 			<div class="step-head"><div class="step-num">2</div><h3>Search &amp; browse listings</h3></div>
 			<p class="step-lede">The home page is a live, searchable table of every shop listing the mod has ever scanned &mdash; both worlds, updated continuously as people play. Search by item, base item, or seller name, then filter and sort from there.</p>
 			<div class="step-body wide">
-				<div class="shot"><img src="img/home.png" alt="Home page: nav bar, promo strip with today's mapart / Rare-dle / marketplace, and the search bar." loading="lazy"><div class="shot-cap">sctp.nl</div></div>
+				<div class="shot"><img src="img/home.png" alt="Home page: nav bar, promo strip with today's mapart and Rare-dle, and the search bar." loading="lazy"><div class="shot-cap">sctp.nl</div></div>
 			</div>
 			<div class="notes" style="margin-top:14px;">
 				<ul>
-					<li>The promo strip up top always has <b>today's featured mapart</b>, a Rare-dle teaser, and a marketplace ad.</li>
+					<li>The promo strip up top has <b>today's featured mapart</b>.</li>
 					<li>Recent &amp; saved searches live under the "Recent ▾" dropdown next to the search box.</li>
 					<li>Every column can be hidden from the results table if you only care about a few of them.</li>
 					<li>Prices in a foreign currency (diamond blocks, stacks) convert to a diamond-equivalent automatically &mdash; toggle it off per-table if you'd rather see raw prices.</li>
@@ -250,55 +249,42 @@
 			</div>
 		</section>
 
-		<section class="step" id="marketplace">
-			<div class="step-head"><div class="step-num">7</div><h3>Marketplace: item listings</h3></div>
-			<p class="step-lede">Post something you're selling or looking for, take bids from other players, and get notified the moment someone responds &mdash; all without leaving the site. Bidder identity stays private until you accept an offer.</p>
+		<section class="step" id="library">
+			<div class="step-head"><div class="step-num">7</div><h3>RAR/TL: borrow a rare<span class="new-pill">NEW</span></h3></div>
+			<p class="step-lede">RentARare on Firefly (<code>/pw RentARare</code>) and the Tool Library on Honeybee (<code>/pw tool_library</code>) lend out rares. <a href="/library/">/library/</a> shows what's in at each one right now, so you know before you warp over. Switch between the two with the tabs at the top.</p>
 			<div class="step-body">
-				<div class="shot"><img src="img/marketplace-items.png" alt="Marketplace page, Items tab, with world/type filters and a grid of listing cards showing item name, price/bid info, and seller." loading="lazy"><div class="shot-cap">/marketplace/</div></div>
-				<div class="shot"><img src="img/new-listing.png" alt="The New Listing modal: Selling/Looking for toggle, item name, world, quantity, asking price and currency, starting bid and currency, notes." loading="lazy"><div class="shot-cap">+ New Listing</div></div>
-			</div>
-			<div class="notes" style="margin-top:14px;">
-				<ul>
-					<li>Post as <b>Selling</b> (set a price, or open it to bids) or <b>Looking for</b> (name your budget).</li>
-					<li>Check <b>My Marketplace</b> to see bids you've placed and offers you've received, and to accept/decline.</li>
-					<li>The <b>Notifications</b> tab tells you the moment someone bids, gets accepted, or responds.</li>
-				</ul>
-			</div>
-		</section>
-
-		<section class="step" id="jobs">
-			<div class="step-head"><div class="step-num">8</div><h3>Marketplace: jobs &amp; reviews<span class="new-pill">NEW</span></h3></div>
-			<p class="step-lede">The Jobs tab is for hiring (you want a task done) or offering your own labor (For Hire). Expressing interest reveals contact info immediately on both sides &mdash; no bidding, no waiting. Every job post can now be rated with a thumbs up or down, and that feeds into the poster's overall rating on their profile.</p>
-			<div class="step-body">
-				<div class="shot"><img src="img/marketplace-jobs.png" alt="Marketplace page, Jobs tab, with Hiring/For Hire filters and a New Job Post button." loading="lazy"><div class="shot-cap">/marketplace/#jobs</div></div>
-				<div class="shot"><img src="img/new-job.png" alt="The New Job Post modal: Hiring/For Hire toggle, title, description, world, needed-by date, reward and currency." loading="lazy"><div class="shot-cap">+ New Job Post</div></div>
-			</div>
-			<div class="notes" style="margin-top:14px;">
-				<p>Once a job's open, its card and detail view show a rating built from everyone who's rated it:</p>
-				<div class="demo-row">
-					<span class="demo-label">Example &mdash; not live, just showing the rating UI</span>
-					<span class="job-rating"><span class="up">👍 12</span><span class="down">👎 1</span></span>
+				<div class="notes">
+					<p><b>The catalog</b> lists every rare in the library, with:</p>
+					<ul>
+						<li>whether it's <b>available</b> right now</li>
+						<li>how long it's been <b>unavailable</b>, if it's out</li>
+						<li><b>who has it</b> &mdash; borrowers leave a paper renamed to their name in the barrel</li>
+					</ul>
+					<p>Search for a rare or a player, or filter to what's available, rented out or overdue.</p>
 				</div>
-				<ul style="margin-top:12px;">
-					<li>Anyone but the poster can rate a job (once each &mdash; rating again changes your vote).</li>
-					<li>Ratings roll up into a <b>seller rating</b> shown on the poster's public profile (more on that below).</li>
-				</ul>
+				<div class="notes">
+					<p><b>The map</b> shows every barrel:</p>
+					<ul>
+						<li><b>Green</b> = available, with the item's texture on it</li>
+						<li><b>Red</b> = not available</li>
+						<li>Hover a barrel for the details.</li>
+					</ul>
+					<div class="tip"><b>Bring it back on time:</b> a rare is <b>overdue</b> after 3 days. Put it back in its barrel and take your paper out.</div>
+				</div>
+			</div>
+			<div class="notes" style="margin-top:14px;">
+				<p>The SCTP mod has the same thing in-game: press <b>X</b> for its <b>RentARare</b> tab on Firefly or its <b>Tool Library</b> tab on Honeybee.</p>
 			</div>
 		</section>
 
 		<section class="step" id="profiles">
-			<div class="step-head"><div class="step-num">9</div><h3>Shops &amp; public profiles</h3></div>
-			<p class="step-lede">Every seller has a shop page — their listings in one world, filterable and sortable — plus tabs for their Mapart, Collection and Marketplace history when they have any. Share a link to any player's page straight from their name anywhere on the site.</p>
+			<div class="step-head"><div class="step-num">8</div><h3>Shops &amp; public profiles</h3></div>
+			<p class="step-lede">Every seller has a shop page — their listings in one world, filterable and sortable — plus tabs for their Mapart, Collection and upcoming Auctions when they have any. Share a link to any player's page straight from their name anywhere on the site.</p>
 			<div class="step-body wide">
 				<div class="shot"><img src="img/profile.png" alt="A seller's shop page: avatar, username, world badge, stats (listings / distinct items / avg price), Shop and Mapart tabs, filters sidebar, and a listings table." loading="lazy"><div class="shot-cap">/s/ff/&lt;username&gt; or /s/hb/&lt;username&gt;</div></div>
 			</div>
 			<div class="notes" style="margin-top:14px;">
-				<p>Posted job listings that have been rated add a seller rating pill to the profile header:</p>
-				<div class="demo-row">
-					<span class="demo-label">Example &mdash; not live, just showing the rating pill</span>
-					<span class="seller-rating">92% positive <span class="n">(13 ratings)</span></span>
-				</div>
-				<ul style="margin-top:12px;">
+				<ul>
 					<li>Mapart artists can open commissions and add contact info &mdash; it shows right on their profile.</li>
 					<li>"Also sells at" links between a player's Firefly and Honeybee shops when they have both.</li>
 					<li>Filters include hiding display-only listings, converting currencies, and price/stock ranges.</li>
@@ -307,7 +293,7 @@
 		</section>
 
 		<section class="step" id="raredle">
-			<div class="step-head"><div class="step-num">10</div><h3>Rare-dle<span class="new-pill">NEW in 2.0</span></h3></div>
+			<div class="step-head"><div class="step-num">9</div><h3>Rare-dle<span class="new-pill">NEW in 2.0</span></h3></div>
 			<p class="step-lede">A daily guessing game, Wordle-style: one secret Snailcraft rare a day, same for everyone, 8 tries. Each guess compares category, release date, source, type/slot, dyeable and particles against the secret rare, plus a pixel hint that sharpens the longer you're stuck.</p>
 			<div class="step-body wide">
 				<div class="shot"><img src="img/raredle.png" alt="Rare-dle page: log-in prompt, public leaderboards (Today / All-time / Streaks tabs), and the How to play rules." loading="lazy"><div class="shot-cap">/rare-dle/</div></div>
@@ -323,7 +309,7 @@
 		</section>
 
 		<section class="step" id="mod-link">
-			<div class="step-head"><div class="step-num">11</div><h3>None of this works without the mod</h3></div>
+			<div class="step-head"><div class="step-num">10</div><h3>None of this works without the mod</h3></div>
 			<p class="step-lede">Every listing on the site comes from players running the SCTP mod &mdash; it scans shop chests as you walk past them and uploads what it finds. No mod, no data. Grab it from the download button on the home page.</p>
 			<div class="step-body">
 				<div class="shot"><img src="img/download-modal.png" alt="The Download mod popup: mod loader toggle (Fabric/NeoForge), Minecraft version toggle, and a download button." loading="lazy"><div class="shot-cap">Download mod (top of every page)</div></div>
@@ -335,7 +321,7 @@
 		</section>
 
 		<section class="step" id="help">
-			<div class="step-head"><div class="step-num">12</div><h3>Stuck? Get help</h3></div>
+			<div class="step-head"><div class="step-num">11</div><h3>Stuck? Get help</h3></div>
 			<p class="step-lede">The Info menu in the nav bar (top right, every page) has the FAQ, installation guide and full feature changelog. Can't find your answer there? It says right on the page who to message.</p>
 			<div class="step-body wide">
 				<div class="shot"><img src="img/faq.png" alt="The FAQ page: how to reach the maintainer for bug reports/suggestions, and a list of frequently asked questions." loading="lazy"><div class="shot-cap">/docs/faq</div></div>

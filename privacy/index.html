@@ -97,7 +97,7 @@
 </header>
 
 <main class="wrap">
-	<p class="meta">Last updated 26 September 2026</p>
+	<p class="meta">Last updated 30 December 2026</p>
 	<p class="intro">This page explains what <strong>Snailcraft Trading Post</strong> (sctp.nl) and the <strong>SCTP</strong> mod collect, what ends up public, and how to get your data changed or removed. SCTP is a community project for the Snailcraft Minecraft server. It isn't run by Snailcraft or its staff.</p>
 
 	<div class="summary">
@@ -140,15 +140,16 @@
 		<ul>
 			<li><strong>Shop chest contents.</strong> When you're near a player shop (a chest or barrel with a shop sign), the mod reads it and uploads: the <strong>seller's name</strong> from the sign, the items, the price and currency, how much is in stock, the world and the chest's coordinates, and when it was seen. It's the same thing anyone standing at that shop can already see in-game.</li>
 			<li><strong>Mapart.</strong> Mod versions before 3.2 can pick up maps in item frames and upload the picture, the map's name, its map ID and the world. Artist names are read from the map name when possible.</li>
-			<li><strong>RentARare and the Tool Library.</strong> Library staff's mods read the library's barrels: which rares are in, and the names on the papers players leave when they borrow one. Those names, and how long each rare has been out, are shown on the library page and in the mod.</li>
+			<li><strong>RentARare and the Tool Library.</strong> Library staff's mods read the library's barrels: which rares are in, and the names on the papers players leave when they borrow one. Those names, and how long each rare has been out, are shown on the library page and in the mod. From mod 3.2, when you close one of the library's barrels yourself, the mod sends the same about that barrel (how many of its rare are in, the names on the papers) together with <strong>your Minecraft username</strong>, so library staff can see who saw a change. You can turn this off in the mod's settings (<em>Library barrel updates</em>).</li>
+			<li><strong>Return reminders.</strong> To remind you when a rare you borrowed is due back, the mod downloads the public library lists and looks for your name in them on your computer. Nothing is sent for this.</li>
 			<li><strong>Listing reports.</strong> If you press <em>[Report]</em> on a listing, the mod sends that listing's details so an admin can check it.</li>
 		</ul>
 		<div class="not">
-			<p><strong>What uploads don't include:</strong> your username, your UUID or any other ID. A scanned listing looks exactly the same whoever scanned it, and we can't tell which player uploaded what.</p>
+			<p><strong>What uploads don't include:</strong> your username, your UUID or any other ID. A scanned listing looks exactly the same whoever scanned it, and we can't tell which player uploaded what. The one exception is a library barrel you close yourself (above), which carries your Minecraft username.</p>
 		</div>
 
 		<h3>What it sends when you join</h3>
-		<p>Each time you join Snailcraft, the mod sends your <strong>Minecraft username</strong> to our server so it can deliver your marketplace notifications (for example "someone bid on your listing").</p>
+		<p>Each time you join Snailcraft, the mod sends your <strong>Minecraft username</strong> to our server so it can show you things meant for you, such as an announcement popup. Older versions of the mod also used it to fetch notifications from features that have since been removed.</p>
 		<p>We also use that same request to count how many people use the mod. For this, we <strong>don't store your username</strong>. We store a one-way keyed hash of it (HMAC-SHA256), plus when it was first and last seen and a count. That lets us answer "how many different players use the mod" but not "which players".</p>
 
 		<h3>What stays on your computer</h3>
@@ -157,12 +158,12 @@
 
 	<section id="accounts">
 		<h2>3. Website accounts</h2>
-		<p>You only need an account to post on the marketplace, play the daily Rare-dle, keep a collection, manage mapart or fill in some forms. Browsing is always open without one.</p>
+		<p>You only need an account to play the daily Rare-dle, keep a collection, manage mapart or fill in some forms. Browsing is always open without one.</p>
 		<ul>
 			<li><strong>Minecraft username.</strong> This is your account name. Accounts can be marked as <em>verified</em> through a one-time link from an admin; otherwise the username is taken as typed.</li>
 			<li><strong>Password.</strong> Stored only as a salted PBKDF2-SHA256 hash (100,000 rounds). We can't see your password. If you forget it, an admin can give you a one-time reset link, which expires within a few days.</li>
 			<li><strong>Login session.</strong> Logging in creates a random session token. It lasts 24 hours and is kept in your browser's local storage (see <a href="#browser">section 6</a>).</li>
-			<li><strong>Optional contact details.</strong> A Discord name and time zone, if you add them. They're only shown to the other person once a marketplace trade is confirmed.</li>
+			<li><strong>Optional contact details.</strong> A Discord name and time zone, if you add them. Nobody else sees them right now: they were only shown to the other person in a confirmed player-to-player trade, and those trades were removed.</li>
 			<li><strong>Optional commission info</strong> (open/closed, prices, Discord), if you're an artist and fill it in. It's shown on your public profile.</li>
 			<li><strong>Admin details</strong>, for staff accounts only: permissions and who created the account.</li>
 		</ul>
@@ -172,7 +173,7 @@
 	<section id="features">
 		<h2>4. Things you post or play</h2>
 		<ul>
-			<li><strong>Marketplace:</strong> listings, jobs, bids, "I'm interested" clicks, reviews and the notifications about them, all linked to your account.</li>
+			<li><strong>Removed features:</strong> posts, jobs, bids, "I'm interested" clicks, reviews and notifications from features that have since been removed are still stored, linked to your account.</li>
 			<li><strong>Your store:</strong> manual listings you add, and the managers you allow.</li>
 			<li><strong>Mapart:</strong> pieces you claim, edit, upload or ask to take down, plus the details you add (title, artists, category, keywords, price, where to buy).</li>
 			<li><strong>Collections:</strong> which rares and maparts you've ticked off, and whether your collection is private.</li>
@@ -191,7 +192,7 @@
 				<thead><tr><th>Data</th><th>Who can see it</th></tr></thead>
 				<tbody>
 					<tr><td>Shop listings</td><td><span class="pill pub">Public</span>Seller name, items, prices, stock, world and coordinates, plus price history.</td></tr>
-					<tr><td>Your profile</td><td><span class="pill pub">Public</span>Your username, shop listings, claimed mapart, commission info and marketplace posts.</td></tr>
+					<tr><td>Your profile</td><td><span class="pill pub">Public</span>Your username, shop listings, claimed mapart, commission info and any rares you've entered in an upcoming auction.</td></tr>
 					<tr><td>Collection</td><td><span class="pill pub">Public</span>by default. <span class="pill priv">Private</span>once you switch on the private toggle.</td></tr>
 					<tr><td>Mapart</td><td><span class="pill pub">Public</span>Picture, title, artists and the other details on the piece.</td></tr>
 					<tr><td>Rare-dle</td><td><span class="pill pub">Public</span>Your username and score on the leaderboards. Your guesses stay private.</td></tr>

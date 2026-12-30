@@ -34,6 +34,7 @@ public abstract class ClientPlayNetworkHandlerMixin {
 	private void shoplogger$onInventorySynced(ClientboundContainerSetContentPacket packet, CallbackInfo ci) {
 		ShopScanner.onContainerContent(packet.containerId()); // a shop the player opened themselves
 		com.snailtools.shoplogger.storage.StorageTracker.onContent(packet.containerId()); // one of your own containers
+		com.snailtools.shoplogger.library.LibraryReports.onContent(packet.containerId()); // a RentARare / Tool Library barrel you opened
 		if (!SilentScreenCoordinator.isArmed()) com.snailtools.shoplogger.hunt.HuntClient.onContainerOpened(net.minecraft.client.Minecraft.getInstance(), packet.containerId()); // a hunter's prize chest
 		if (SilentScreenCoordinator.isArmed()) {
 			SilentScreenCoordinator.onInventorySynced(packet.containerId(), (ClientPacketListener) (Object) this);
@@ -58,6 +59,7 @@ public abstract class ClientPlayNetworkHandlerMixin {
 	private void shoplogger$onSlotSet(ClientboundContainerSetSlotPacket packet, CallbackInfo ci) {
 		ShopScanner.onSlotChanged(packet.getContainerId());
 		com.snailtools.shoplogger.storage.StorageTracker.onSlotChanged(packet.getContainerId());
+		com.snailtools.shoplogger.library.LibraryReports.onSlotChanged(packet.getContainerId());
 	}
 
 	// Commands open server GUIs all the time (/ah, /menu, /shop...) — let the

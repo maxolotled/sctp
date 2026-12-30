@@ -361,7 +361,7 @@
 	.badge.mixed{background:rgba(226,163,61,0.18);color:var(--warn);}
 	/* Deliberately NOT a filled pill like the shop-listing badges above — an
 	   outline reads as "categorically different" at a glance (this is a
-	   marketplace post, not a real shop), not just "a different color". */
+	   rare in an upcoming auction, not a real shop), not just "a different color". */
 	.badge.marketplace{background:transparent;border:1px solid var(--shell);color:var(--shell);}
 	.badge.mapart{background:rgba(140,147,232,0.16);color:var(--info);}
 	tr.marketplace-row{background:rgba(217,200,154,0.05);}
@@ -400,7 +400,7 @@
 	.mr-ad + .promo-strip{margin-top:16px;}
 	@media (max-width:760px){.mr-ad{flex-wrap:wrap;}.mr-ad .mr-actions{width:100%;}}
 
-	/* ---- featured strip: mapart of the day | Rare-dle | marketplace ---- */
+	/* ---- featured strip: mapart of the day | Rare-dle | RAR/TL ---- */
 	.promo-strip{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,0.8fr) minmax(0,1.05fr);gap:16px;margin:24px 0 22px;align-items:stretch;}
 	.promo-card{position:relative;border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:18px 20px;min-height:250px;overflow:hidden;display:flex;flex-direction:column;}
 	.promo-kicker{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent);margin-bottom:8px;}
@@ -427,12 +427,12 @@
 	.promo-raredle .promo-kicker{color:#FF9466;}
 	.promo-raredle .promo-btn.primary{background:linear-gradient(90deg,#FFB347,#FF7A59,#F0508F);color:#2A1408;}
 	.promo-raredle .promo-btn.primary:hover{filter:brightness(1.08);}
-	/* marketplace ad */
+	/* RAR/TL ad (RentARare & Tool Library) */
 	.promo-market{background:linear-gradient(160deg,rgba(79,195,247,0.13),rgba(111,227,200,0.05) 55%,transparent),var(--panel);border-color:rgba(79,195,247,0.35);}
 	.promo-market .promo-kicker{color:var(--accent-2,#6FE3C8);}
 	.promo-stat{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text);background:var(--panel-alt);border:1px solid var(--line);border-radius:999px;padding:4px 12px;margin:0 0 12px;align-self:flex-start;}
 	.promo-stat b{color:var(--accent-2,#6FE3C8);font-family:var(--font-mono);}
-	/* auction ad: takes the marketplace card's place while an auction is coming up */
+	/* auction ad: takes the RAR/TL card's place while an auction is coming up */
 	.promo-auction{background:linear-gradient(160deg,rgba(255,196,77,0.15),rgba(255,140,60,0.05) 55%,transparent),var(--panel);border-color:rgba(255,196,77,0.4);}
 	.promo-auction .promo-kicker{color:#FFC44D;display:flex;align-items:center;gap:8px;}
 	.promo-auction .promo-kicker .live{font-size:10px;letter-spacing:.06em;color:#2A1A05;background:#FFC44D;border-radius:999px;padding:1px 8px;}
@@ -813,11 +813,10 @@
 			<div class="promo-actions"><a class="promo-btn primary" href="/rare-dle/">Play today's Rare-dle &rarr;</a></div>
 		</article>
 		<article class="promo-card promo-market" id="promoMarket">
-			<div class="promo-kicker">&#128722; Marketplace</div>
-			<h2 class="promo-title">Buy, sell &amp; trade with other players</h2>
-			<p class="promo-text">Post what you're selling or looking for, take bids, and find people for jobs &mdash; all in one place.</p>
-			<div class="promo-stat" id="promoMarketStat" hidden></div>
-			<div class="promo-actions"><a class="promo-btn primary" href="/marketplace/">Browse the marketplace &rarr;</a><a class="promo-btn" href="/marketplace/#mine">Post a listing</a></div>
+			<div class="promo-kicker">&#128218; RAR/TL</div>
+			<h2 class="promo-title">Borrow a rare</h2>
+			<p class="promo-text">RentARare on Firefly and the Tool Library on Honeybee lend out rares. See what's in, how long the rest has been out and who has it.</p>
+			<div class="promo-actions"><a class="promo-btn primary" href="/library/#firefly">RentARare &rarr;</a><a class="promo-btn" href="/library/#honeybee">Tool Library</a></div>
 		</article>
 	</section>
 
@@ -1650,7 +1649,7 @@
 		// agree with what's actually stored server-side keeps reading that.
 		allListings.forEach(function(r){ r.itemNameDisplay = r.itemNameEn || r.itemName; });
 
-		// The marketplace was removed (see /statement/), so its posts no longer
+		// Player-to-player posts were removed (see /statement/), so they no longer
 		// show here. Rares in an upcoming auction ride on the same flag and stay.
 		allListings = allListings.filter(function(r){ return !r.marketplace || r.marketplaceType === "auction"; });
 		// Live shop prices were removed too: each listing shows its item's average
@@ -2161,8 +2160,8 @@
 			var manual = isManualListing(r);
 			var stockCell = r.mapartGallery
 				? '&mdash;'
-				: r.marketplace
-				? (r.marketplaceType === "lookingFor" ? "wants " : r.marketplaceType === "auction" ? "lot of " : "has ")+fmtNum(r.amount)
+				: r.marketplace // only upcoming auction lots still carry this flag
+				? "lot of "+fmtNum(r.amount)
 				: manual
 					? '&infin;'+manualIcon("Added manually by an admin — stock isn't tracked for this listing.")
 					: fmtNum(r.amount)+'<br><span class="price-sub">'+r.stacksInStock+' '+(r.bulk ? 'shulks' : r.stackSize === 64 ? 'stacks' : 'groups')+'</span>';
@@ -2181,7 +2180,7 @@
 			var typeCell = r.mapartGallery
 				? '<span class="badge mapart">Mapart gallery</span>'
 				: r.marketplace
-				? '<span class="badge marketplace">'+(r.marketplaceType === "lookingFor" ? "Wanted (Marketplace)" : r.marketplaceType === "auction" ? "Auction" : "Marketplace")+'</span>'
+				? '<span class="badge marketplace">Auction</span>'
 				: (r.bulk ? '<span class="badge bulk">Bulk</span>' : r.bundled ? '<span class="badge bundled">Bundled</span>' : '<span class="badge single">Single</span>')+
 					(r.mixedContents ? ' <span class="badge mixed">Mixed chest</span>' : '');
 			html += '<tr'+(r.marketplace ? ' class="marketplace-row"' : '')+'>'+
@@ -2612,13 +2611,13 @@
 
 		var rowSellerUrl = sellerUrl(row.seller, row.world);
 		var sellerHtml = rowSellerUrl ? '<a href="'+esc(rowSellerUrl)+'">'+esc(row.seller)+'</a>' : esc(row.seller);
-		var stockText = row.marketplace
-			? (row.marketplaceType === "lookingFor" ? "Wants " : "Has ") + fmtNum(row.amount)
+		var stockText = row.marketplace // only upcoming auction lots still carry this flag
+			? "Has " + fmtNum(row.amount)
 			: manual
 				? "∞ (not tracked — added manually)"
 				: fmtNum(row.amount) + ' (' + row.stacksInStock + ' ' + (row.bulk ? 'shulks' : row.stackSize === 64 ? 'stacks' : 'groups') + ')';
 		var typeText = row.marketplace
-			? (row.marketplaceType === "lookingFor" ? "Wanted (Marketplace)" : "Marketplace")
+			? "Auction"
 			: (row.bulk ? "Bulk" : row.bundled ? "Bundled" : "Single") + (row.mixedContents ? " · Mixed chest" : "");
 		var lastSeenText = manual ? "None ("+row.lastSeen+")" : relTime(row.lastSeen);
 		var details = [
@@ -3108,11 +3107,7 @@
 			if(window.sctpLike) window.sctpLike.ready(function(){ var h = document.getElementById("motdLike"); if(h) h.innerHTML = window.sctpLike.button(m, true); });
 		}).catch(function(){ document.getElementById("motd").innerHTML = '<div class="promo-loading">Couldn\'t load today\'s mapart.</div>'; });
 
-		// The marketplace card says it was removed, with the statement
-		var betaMarket = document.getElementById("promoMarket");
-		if(betaMarket) betaMarket.innerHTML = "\t\t\t<div class=\"promo-kicker\">&#128722; Marketplace</div><h2 class=\"promo-title\">The marketplace has been removed</h2><p class=\"promo-text\">The Snailcraft admins required us to remove the marketplace, live shop prices and the watchlist's join notifications. This wasn't our decision.</p><div class=\"promo-actions\"><a class=\"promo-btn primary\" href=\"/statement/\">Read our statement &rarr;</a></div>";
-
-		// Upcoming auction: replaces the marketplace card until it's held
+		// Upcoming auction: replaces the RAR/TL card (#promoMarket) until it's held
 		fetch(API_BASE + "/auction/current").then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
 			if(!d || !d.auction) return;
 			var a = d.auction, card = document.getElementById("promoMarket");

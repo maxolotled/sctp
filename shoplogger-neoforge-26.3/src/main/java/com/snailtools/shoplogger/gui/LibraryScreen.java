@@ -63,10 +63,15 @@ public class LibraryScreen extends UiScreen {
 	private final List<int[]> floors = new ArrayList<>(); // {minY, maxY}
 
 	private static final class Column {
-		int x, z, y, floor;
+		int x, z, y, maxY, floor;
 		String dim;
 		final List<LibraryData.Barrel> barrels = new ArrayList<>();
 		int sx, sy, size; // on screen
+	}
+
+	/** A barrel changed (LibraryReports): the next open loads fresh data instead of the 30 s copy. */
+	public static void invalidate() {
+		cachedAt = 0;
 	}
 
 	public LibraryScreen(Screen parent) {
@@ -213,6 +218,7 @@ public class LibraryScreen extends UiScreen {
 			case "missing" -> "Missing";
 			case "unscanned" -> "Not scanned";
 			case "empty" -> "No copies";
+			case "unavailable" -> "Not in";
 			default -> s;
 		};
 	}
@@ -221,7 +227,7 @@ public class LibraryScreen extends UiScreen {
 		return switch (s == null ? "" : s) {
 			case "available" -> OK;
 			case "rented" -> Theme.WARN;
-			case "missing" -> Theme.BAD;
+			case "missing", "unavailable" -> Theme.BAD;
 			default -> Theme.MUTED;
 		};
 	}
@@ -249,15 +255,19 @@ public class LibraryScreen extends UiScreen {
 		columns.clear();
 		floors.clear();
 		if (data == null) return;
-		Map<String, Column> byKey = new LinkedHashMap<>();
-		for (LibraryData.Barrel b : data.barrels) {
-			String k = b.dim + "|" + b.x + "|" + b.z;
-			Column c = byKey.get(k);
-			if (c == null) { c = new Column(); c.x = b.x; c.z = b.z; c.dim = b.dim; c.y = b.y; byKey.put(k, c); }
-			c.y = Math.min(c.y, b.y);
+		// one square per stack of barrels: same spot, a few blocks apart at most
+		// (a Tool Library sign's two barrels); a barrel a floor up is its own square
+		List<LibraryData.Barrel> sorted = new ArrayList<>(data.barrels);
+		sorted.sort((a, b) -> a.y != b.y ? Integer.compare(a.y, b.y) : 0);
+		Map<String, List<Column>> byKey = new LinkedHashMap<>();
+		for (LibraryData.Barrel b : sorted) {
+			List<Column> stack = byKey.computeIfAbsent(b.dim + "|" + b.x + "|" + b.z, k -> new ArrayList<>());
+			Column c = null;
+			for (Column s : stack) if (b.y - s.maxY <= 3) c = s;
+			if (c == null) { c = new Column(); c.x = b.x; c.z = b.z; c.dim = b.dim; c.y = b.y; c.maxY = b.y; stack.add(c); columns.add(c); }
+			c.maxY = Math.max(c.maxY, b.y);
 			c.barrels.add(b);
 		}
-		columns.addAll(byKey.values());
 		List<Integer> ys = new ArrayList<>();
 		for (Column c : columns) ys.add(c.y);
 		ys.sort(Integer::compare);

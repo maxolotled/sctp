@@ -4,13 +4,14 @@
 
 ### Mod
 - **RentARare and the Tool Library:** a new tab in the menu (X). On Firefly it shows RentARare, on Honeybee the Tool Library. It lists every rare you can borrow, whether a copy is in, who has the others and for how long, plus a map of the barrels. Click a rare or a square on the map and its barrel lights up in the world, with its coordinates above your hotbar.
+- **Return reminders:** borrowed a rare from RentARare or the Tool Library? On the day it's due back (3 days after your paper went in), and every day after while it's overdue, the mod tells you in chat the first time you join. Turn it off in Settings › Alerts › Library return reminders.
+- **The library updates as you use it:** when you close a RentARare or Tool Library barrel, the mod tells sctp.nl what's in it, so a rare you took out or brought back shows right away on the website and in the tab. Turn it off in Settings › Scanning › Library barrel updates.
 - **My storage › Light up Litematica list:** took a material list from Litematica onto your notepad? A new button in My storage lights up every container holding something still on that list. Green means it has everything that's still needed of what it holds, and yellow means only part. Inside, the slots with list items are outlined. The button only shows while the notepad has Litematica lines left to get.
 - **Holograms and item frames:** on a side of a container with an item frame on it, the storage hologram now sits in front of the frame instead of behind it.
 - **Mapart scanner removed:** the mod no longer picks up maps in item frames. The mapart catalog on the website stays as it is.
-- **Marketplace tile removed** from the menu.
 
 ### Website
-- **Rare library** at [sctp.nl/library](https://sctp.nl/library/): RentARare (Firefly) and the Tool Library (Honeybee). It shows every rare, whether it's in, who's borrowing it and for how long, and a map of the barrels. Hover a square for details.
+- **Rare library** at [sctp.nl/library](https://sctp.nl/library/), the **RAR/TL** button in the top bar: RentARare (Firefly) and the Tool Library (Honeybee). It shows every rare, whether it's in, who's borrowing it and for how long, and a map of the barrels. Hover a square for details.
 
 ## 3.1 (mod 3.1)
 

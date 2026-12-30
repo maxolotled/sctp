@@ -25,10 +25,11 @@ public final class LibraryHighlight {
 	private static final List<BlockPos> targets = new ArrayList<>();
 	private static String label;
 	private static String dim;
+	private static com.snailtools.shoplogger.ShopWorld world;
 	private static long shownAt;
 	private static int tickCount;
 
-	public static boolean isShowing() { return !targets.isEmpty(); }
+	public static boolean isShowing() { return !positions().isEmpty(); }
 
 	/**
 	 * Lights up these barrels (all in dimension `dimension`, e.g.
@@ -41,6 +42,7 @@ public final class LibraryHighlight {
 		targets.addAll(positions);
 		label = what;
 		dim = dimension;
+		world = com.snailtools.shoplogger.WorldSelection.get();
 		shownAt = System.currentTimeMillis();
 		tickCount = 0;
 		mc.setScreenAndShow(null);
@@ -53,6 +55,7 @@ public final class LibraryHighlight {
 		targets.clear();
 		label = null;
 		dim = null;
+		world = null;
 	}
 
 	/** You opened a block: if it's one of the lit-up barrels, they all go dark. */
@@ -63,13 +66,14 @@ public final class LibraryHighlight {
 	public static List<BlockPos> positions() {
 		Minecraft mc = Minecraft.getInstance();
 		if (targets.isEmpty() || mc.level == null || dim == null || !dim.equals(mc.level.dimension().identifier().toString())) return List.of();
+		if (world != com.snailtools.shoplogger.WorldSelection.get()) return List.of(); // the other world's library
 		return List.copyOf(targets);
 	}
 
 	/** Every client tick: keeps the line above the hotbar up to date. */
 	public static void tick(Minecraft mc) {
 		if (targets.isEmpty() || mc.player == null || mc.level == null) return;
-		if (System.currentTimeMillis() - shownAt > MAX_MS) { clear(); return; }
+		if (System.currentTimeMillis() - shownAt > MAX_MS || world != com.snailtools.shoplogger.WorldSelection.get()) { clear(); return; }
 		if (tickCount++ % 10 != 0) return;
 		if (!dim.equals(mc.level.dimension().identifier().toString())) return;
 		Vec3 eye = mc.player.getEyePosition();

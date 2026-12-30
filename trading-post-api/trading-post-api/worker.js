@@ -3529,6 +3529,7 @@ function libraryStatus(b) {
 	if (b.present > 0) return "available";
 	if (b.rented.length) return "rented";
 	if (b.missing > 0) return "missing";
+	if (b.copies > 0) return "unavailable"; // not inside and not on a paper, but nobody's marked it missing yet (only staff scans do)
 	return "empty"; // no copies belong here right now (all written off)
 }
 
@@ -3568,7 +3569,7 @@ function libraryView(world, barrels, open, staff) {
 	const rareList = [...rares.values()].map((r) => {
 		r.rented.sort((a, b) => String(a.since).localeCompare(String(b.since)));
 		r.overdue = r.rented.filter((x) => x.overdue).length;
-		r.status = !r.scanned ? "unscanned" : r.available > 0 ? "available" : r.rented.length ? "rented" : r.missing ? "missing" : "empty";
+		r.status = !r.scanned ? "unscanned" : r.available > 0 ? "available" : r.rented.length ? "rented" : r.missing ? "missing" : r.copies > 0 ? "unavailable" : "empty";
 		if (r.available > 0) r.unavailableSince = null;
 		return r;
 	}).sort((a, b) => a.name.localeCompare(b.name));
@@ -3597,57 +3598,81 @@ async function handleGetLibrary(request, env, ctx) {
 
 /**
  * One barrel's scan: `present` copies of its rare inside, `papers` the names on
- * the renamed papers inside. Returns the statements to run. With keepScan it
- * only re-applies the barrel's last scan (after copies were changed by hand).
+ * the renamed papers inside. Returns the statements to run; libraryRebalance
+ * runs after them and works out what's missing (and raises the copies).
+ *   opts.player: a normal mod user's report from a barrel they opened. It only
+ *     opens and closes rentals: it never marks a copy missing or changes the
+ *     copies, so it's capped at the copies there are (opts.room: copies the
+ *     barrels stacked with this one are short, see libraryGroup).
  */
 function libraryApplyScan(env, b, present, papers, open, by, opts = {}) {
 	const now = new Date().toISOString();
 	const stmts = [];
-	let copies = Math.max(opts.copies != null ? opts.copies : b.copies, present + papers.length);
-	const unmatched = open.slice().sort((x, y) => String(x.outAt).localeCompare(String(y.outAt)));
+	const player = !!opts.player;
+	const room = b.copies + Math.max(0, opts.room || 0);
+	if (player) present = Math.min(present, room);
+	// a paper left in after its rental was checked in by hand isn't read as a new
+	// rental, until it's taken out (a scan without it) and put back
+	const ignoredLeft = libraryPapers(b.ignoredPapers).map(libraryPersonKey);
+	const ignored = [], counted = [];
 	for (const name of papers) {
+		const i = ignoredLeft.indexOf(libraryPersonKey(name));
+		if (i >= 0) { ignoredLeft.splice(i, 1); ignored.push(name); } else counted.push(name);
+	}
+	const unmatched = open.slice().sort((x, y) => String(x.outAt).localeCompare(String(y.outAt)));
+	const kept = [], fresh = [];
+	for (const name of counted) {
 		const key = libraryPersonKey(name);
-		const i = unmatched.findIndex((r) => r.personKey === key);
-		if (i >= 0) {
-			const r = unmatched.splice(i, 1)[0];
-			// checked out by hand, and now its paper is in: from here on the paper decides
-			if (r.source !== "scan") stmts.push(env.DB.prepare("UPDATE libraryRentals SET source = 'scan' WHERE id = ?").bind(r.id));
-			continue;
-		}
+		// a paper's own rental first, so a check-out by hand for the same name stays separate
+		let i = unmatched.findIndex((r) => r.personKey === key && r.source !== "manual");
+		if (i < 0) i = unmatched.findIndex((r) => r.personKey === key);
+		if (i < 0) { fresh.push(name); continue; }
+		const r = unmatched.splice(i, 1)[0];
+		// checked out by hand, and now its paper is in: from here on the paper decides
+		if (r.source === "manual") stmts.push(env.DB.prepare("UPDATE libraryRentals SET source = 'scan' WHERE id = ?").bind(r.id));
+		kept.push(name);
+	}
+	const opened = [];
+	for (const name of fresh) {
+		if (player && present + kept.length + opened.length >= room) break; // no copy left for it; a staff scan sorts it out
+		opened.push(name);
 		stmts.push(env.DB.prepare(
 			"INSERT INTO libraryRentals (id, world, barrelId, rareName, person, personKey, outAt, source, openedBy) VALUES (?, ?, ?, ?, ?, ?, ?, 'scan', ?)"
-		).bind(crypto.randomUUID(), b.world, b.id, b.rareName, name, key, now, by));
-		stmts.push(libraryEvent(env, b.world, b, "out", name, by, null, now));
+		).bind(crypto.randomUUID(), b.world, b.id, b.rareName, name, libraryPersonKey(name), now, by));
+		stmts.push(libraryEvent(env, b.world, b, "out", name, by, player ? "seen by a mod user" : null, now));
 	}
 	const close = (r) => {
-		stmts.push(env.DB.prepare("UPDATE libraryRentals SET inAt = ?, closedBy = ?, closeSource = 'scan' WHERE id = ?").bind(now, by, r.id));
-		stmts.push(libraryEvent(env, b.world, b, "in", r.person, by, null, now));
+		stmts.push(env.DB.prepare("UPDATE libraryRentals SET inAt = ?, closedBy = ?, closeSource = ? WHERE id = ?").bind(now, by, player ? "player" : "scan", r.id));
+		stmts.push(libraryEvent(env, b.world, b, "in", r.person, by, player ? "seen by a mod user" : null, now));
 	};
-	// a paper that's gone means that copy came back
-	for (const r of unmatched.filter((r) => r.source !== "manual")) close(r);
-	// copies checked out by hand stay out while a copy is unaccounted for; the rest are back
-	const manual = unmatched.filter((r) => r.source === "manual");
-	const unaccounted = Math.max(0, copies - present - papers.length);
-	for (const r of manual.slice(unaccounted)) close(r);
-	const missing = Math.max(0, unaccounted - Math.min(manual.length, unaccounted));
-
-	let missingSince = b.missingSince;
-	if (missing > 0 && !(b.missing > 0)) {
-		missingSince = now;
-		stmts.push(libraryEvent(env, b.world, b, "missing", null, by, missing + (missing === 1 ? " copy" : " copies") + " not in the barrel and not on a paper", now));
-	} else if (missing === 0 && b.missing > 0) {
-		missingSince = null;
-		stmts.push(libraryEvent(env, b.world, b, "found", null, by, null, now));
+	const papered = kept.length + opened.length;
+	if (player) {
+		// only as many come back as there are copies in the barrel to show for it:
+		// paper gone first, then the ones checked out by hand
+		const order = unmatched.filter((r) => r.source !== "manual").concat(unmatched.filter((r) => r.source === "manual"));
+		let accounted = present + papered + order.length;
+		for (const r of order) {
+			if (accounted <= room) break;
+			close(r);
+			accounted--;
+		}
+	} else {
+		// a paper that's gone means that copy came back
+		for (const r of unmatched.filter((r) => r.source !== "manual")) close(r);
+		// copies checked out by hand stay out while a copy is unaccounted for; the rest are back
+		const manual = unmatched.filter((r) => r.source === "manual");
+		const unaccounted = Math.max(0, b.copies - present - papered);
+		for (const r of manual.slice(unaccounted)) close(r);
 	}
+
 	const wasScanned = !!b.lastScanAt;
 	const wasAvail = wasScanned && b.present > 0;
 	const availableSince = present > 0 ? (wasAvail && b.availableSince ? b.availableSince : now) : null;
 	const unavailableSince = present > 0 ? null : (wasScanned && !wasAvail && b.unavailableSince ? b.unavailableSince : now);
 	stmts.push(env.DB.prepare(
-		"UPDATE libraryBarrels SET copies = ?, present = ?, papers = ?, missing = ?, missingSince = ?, availableSince = ?, unavailableSince = ?, " +
-		(opts.keepScan ? "" : "lastScanAt = ?, lastScanBy = ?, ") + "updatedAt = ? WHERE id = ?"
-	).bind(...[copies, present, JSON.stringify(papers), missing, missingSince, availableSince, unavailableSince,
-		...(opts.keepScan ? [] : [now, by]), now, b.id]));
+		"UPDATE libraryBarrels SET present = ?, papers = ?, ignoredPapers = ?, availableSince = ?, unavailableSince = ?, lastScanAt = ?, lastScanBy = ?, updatedAt = ? WHERE id = ?"
+	).bind(present, JSON.stringify(kept.concat(opened)), JSON.stringify(ignored), availableSince, unavailableSince, now,
+		player ? by + " (mod user)" : by, now, b.id));
 	return stmts;
 }
 
@@ -3656,20 +3681,78 @@ async function libraryOpenFor(env, barrelId) {
 	return results || [];
 }
 
-/** After a manual check-out/in or a change of copies: recount what's missing without a new scan. */
-async function libraryRecount(env, b, by) {
-	if (!b.lastScanAt) return [];
-	const open = await libraryOpenFor(env, b.id);
-	const papers = libraryPapers(b.papers);
-	const manual = open.filter((r) => r.source === "manual").length;
-	const missing = Math.max(0, b.copies - b.present - papers.length - manual);
+/**
+ * The barrels stacked in one column for the same rare (a Tool Library sign's
+ * 1-2 barrels, y within 3), `b` included, with their open rentals. Their copies
+ * are pooled: a copy put back in the other barrel, or a paper left in the
+ * other one, isn't missing.
+ */
+async function libraryGroup(env, b) {
+	const { results } = await env.DB.prepare(
+		"SELECT * FROM libraryBarrels WHERE world = ? AND dim = ? AND x = ? AND z = ? AND y BETWEEN ? AND ? AND lower(rareName) = lower(?) ORDER BY y DESC"
+	).bind(b.world, b.dim, b.x, b.z, b.y - 3, b.y + 3, b.rareName).all();
+	const group = results && results.length ? results : [b];
+	const ids = group.map((g) => g.id);
+	const open = (await env.DB.prepare("SELECT * FROM libraryRentals WHERE inAt IS NULL AND barrelId IN (" + ids.map(() => "?").join(", ") + ") ORDER BY outAt")
+		.bind(...ids).all()).results || [];
+	return { group, open };
+}
+function libraryShort(g, open) {
+	return Math.max(0, g.copies - g.present - open.filter((r) => r.barrelId === g.id).length);
+}
+
+/**
+ * Works out what's missing in `b` and the barrels stacked with it, from what's
+ * stored: a copy is missing when it's not inside and not out on a rental, unless
+ * another barrel of the group has a spare one. opts.raise (a staff scan of b):
+ * more accounted for than there are copies raises b's copies. opts.player (a
+ * mod user's report): nothing new is marked missing. Runs its own statements.
+ */
+async function libraryRebalance(env, b, by, opts = {}) {
+	const { group, open } = await libraryGroup(env, b);
+	const rows = group.filter((g) => g.lastScanAt).map((g) => {
+		const acc = g.present + open.filter((r) => r.barrelId === g.id).length;
+		return { g, short: Math.max(0, g.copies - acc), spare: Math.max(0, acc - g.copies), copies: g.copies };
+	});
+	let spare = rows.reduce((n, r) => n + r.spare, 0);
+	for (const r of rows) {
+		const cover = Math.min(r.short, spare);
+		spare -= cover;
+		r.missing = r.short - cover;
+		if (opts.player) r.missing = Math.min(r.missing, r.g.missing || 0);
+	}
+	// more copies turned up than there are: only a staff scan of this barrel raises them
+	const me = rows.find((r) => r.g.id === b.id);
+	if (opts.raise && me && spare > 0) me.copies = Math.min(64, me.g.copies + Math.min(spare, me.spare));
 	const now = new Date().toISOString();
 	const stmts = [];
-	let missingSince = b.missingSince;
-	if (missing > 0 && !(b.missing > 0)) { missingSince = now; stmts.push(libraryEvent(env, b.world, b, "missing", null, by, null, now)); }
-	else if (missing === 0 && b.missing > 0) { missingSince = null; stmts.push(libraryEvent(env, b.world, b, "found", null, by, null, now)); }
-	stmts.push(env.DB.prepare("UPDATE libraryBarrels SET missing = ?, missingSince = ?, updatedAt = ? WHERE id = ?").bind(missing, missingSince, now, b.id));
-	return stmts;
+	for (const r of rows) {
+		const g = r.g;
+		let missingSince = g.missingSince;
+		if (r.missing > 0 && !(g.missing > 0)) {
+			missingSince = now;
+			stmts.push(libraryEvent(env, g.world, g, "missing", null, by, r.missing + (r.missing === 1 ? " copy" : " copies") + " not in the barrel and not on a paper", now));
+		} else if (r.missing === 0 && g.missing > 0) {
+			missingSince = null;
+			stmts.push(libraryEvent(env, g.world, g, "found", null, by, null, now));
+		}
+		if (r.copies !== g.copies) stmts.push(libraryEvent(env, g.world, g, "edited", null, by, "copies: " + g.copies + " → " + r.copies + " (more turned up in a scan)", now));
+		if (r.missing !== g.missing || missingSince !== g.missingSince || r.copies !== g.copies)
+			stmts.push(env.DB.prepare("UPDATE libraryBarrels SET copies = ?, missing = ?, missingSince = ?, updatedAt = ? WHERE id = ?").bind(r.copies, r.missing, missingSince, now, g.id));
+	}
+	if (stmts.length) await env.DB.batch(stmts);
+}
+
+/** GET /library answers from the cache for a few seconds: a change shows right away when that copy goes. */
+async function libraryPurge(request, ctx, world) {
+	try {
+		const u = new URL(request.url);
+		const key = new URL("/library", u.origin);
+		key.searchParams.set("world", world);
+		key.searchParams.set("__ce", CACHE_EPOCH);
+		const p = caches.default.delete(new Request(key.toString(), { method: "GET" }));
+		if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p;
+	} catch (e) { /* the cache runs out on its own */ }
 }
 
 async function libraryBody(request) {
@@ -3736,8 +3819,8 @@ async function handleLibraryStaffHistory(request, env) {
 	return json({ rentals: (results || []).map((r) => ({ ...r, overdue: !r.inAt && now - Date.parse(r.outAt) > LIBRARY_OVERDUE_MS })) });
 }
 
-/** Add one barrel, or several ({barrels:[...]}); a barrel already registered at that spot gets the new sign text instead. */
-async function handleLibraryStaffAdd(request, env) {
+/** Add one barrel, or several ({barrels:[...]}); a barrel already registered at that spot is left as it is ({existed: true}). */
+async function handleLibraryStaffAdd(request, env, ctx) {
 	const auth = await requireLibraryStaff(request, env);
 	if (!auth.ok) return auth.response;
 	const body = await libraryBody(request);
@@ -3769,10 +3852,11 @@ async function handleLibraryStaffAdd(request, env) {
 		]);
 		out.push({ id, existed: false });
 	}
+	await libraryPurge(request, ctx, world);
 	return json({ ok: true, added: out.filter((o) => !o.existed).length, results: out });
 }
 
-async function handleLibraryStaffRemove(request, env) {
+async function handleLibraryStaffRemove(request, env, ctx) {
 	const auth = await requireLibraryStaff(request, env);
 	if (!auth.ok) return auth.response;
 	const body = await libraryBody(request);
@@ -3790,12 +3874,13 @@ async function handleLibraryStaffRemove(request, env) {
 			libraryEvent(env, b.world, b, "removed", null, by, b.x + " " + b.y + " " + b.z, now),
 		]);
 		removed++;
+		await libraryPurge(request, ctx, b.world);
 	}
 	return json({ ok: true, removed });
 }
 
 /** {id, rareName?, copies?, note?} */
-async function handleLibraryStaffUpdate(request, env) {
+async function handleLibraryStaffUpdate(request, env, ctx) {
 	const auth = await requireLibraryStaff(request, env);
 	if (!auth.ok) return auth.response;
 	const body = await libraryBody(request);
@@ -3820,23 +3905,28 @@ async function handleLibraryStaffUpdate(request, env) {
 		const note = libraryClean(body.note, 300) || null;
 		if (note !== b.note) { changes.push("note"); stmts.push(env.DB.prepare("UPDATE libraryBarrels SET note = ?, updatedAt = ? WHERE id = ?").bind(note, now, b.id)); }
 	}
-	if (body.copies != null) {
-		const copies = Math.max(0, Math.min(64, parseInt(body.copies, 10) || 0));
+	let recount = false;
+	if (body.copies != null && String(body.copies).trim() !== "") {
+		const n = parseInt(body.copies, 10);
+		if (!Number.isFinite(n) || n < 0) return json({ error: "Copies must be a number, 0 or more." }, 400);
+		const copies = Math.min(64, n);
 		if (copies !== b.copies) {
 			changes.push("copies: " + b.copies + " → " + copies);
 			stmts.push(env.DB.prepare("UPDATE libraryBarrels SET copies = ?, updatedAt = ? WHERE id = ?").bind(copies, now, b.id));
 			b.copies = copies;
-			stmts.push(...(await libraryRecount(env, b, by)));
+			recount = true;
 		}
 	}
 	if (!changes.length) return json({ ok: true, changed: false });
 	stmts.push(libraryEvent(env, b.world, b, "edited", null, by, changes.join(", "), now));
 	await env.DB.batch(stmts);
+	if (recount) await libraryRebalance(env, b, by);
+	await libraryPurge(request, ctx, b.world);
 	return json({ ok: true, changed: true });
 }
 
 /** Staff check a copy out by hand: {barrelId, person, note?}. */
-async function handleLibraryStaffCheckout(request, env) {
+async function handleLibraryStaffCheckout(request, env, ctx) {
 	const auth = await requireLibraryStaff(request, env);
 	if (!auth.ok) return auth.response;
 	const body = await libraryBody(request);
@@ -3854,13 +3944,13 @@ async function handleLibraryStaffCheckout(request, env) {
 			.bind(crypto.randomUUID(), b.world, b.id, b.rareName, person, libraryPersonKey(person), now, by, libraryClean(body.note, 200) || null),
 		libraryEvent(env, b.world, b, "manualOut", person, by, null, now),
 	]);
-	const recount = await libraryRecount(env, b, by);
-	if (recount.length) await env.DB.batch(recount);
+	await libraryRebalance(env, b, by);
+	await libraryPurge(request, ctx, b.world);
 	return json({ ok: true });
 }
 
 /** Staff check a rental back in by hand: {rentalId}. */
-async function handleLibraryStaffCheckin(request, env) {
+async function handleLibraryStaffCheckin(request, env, ctx) {
 	const auth = await requireLibraryStaff(request, env);
 	if (!auth.ok) return auth.response;
 	const body = await libraryBody(request);
@@ -3875,18 +3965,27 @@ async function handleLibraryStaffCheckin(request, env) {
 		libraryEvent(env, r.world, b || { id: r.barrelId, rareName: r.rareName }, "manualIn", r.person, by, null, now),
 	];
 	if (b) {
-		// its paper won't be read as a rental again until it's taken out and put back
+		// its paper, if it's still in, won't be read as a rental again until it's taken out and put back
 		const papers = libraryPapers(b.papers);
+		const ignored = libraryPapers(b.ignoredPapers);
 		const i = papers.findIndex((p) => libraryPersonKey(p) === r.personKey);
-		if (i >= 0) { papers.splice(i, 1); stmts.push(env.DB.prepare("UPDATE libraryBarrels SET papers = ? WHERE id = ?").bind(JSON.stringify(papers), b.id)); b.papers = JSON.stringify(papers); }
+		if (i >= 0) ignored.push(papers.splice(i, 1)[0]);
+		// and the copy counts as back in the barrel until the next scan says otherwise
+		const others = (await libraryOpenFor(env, b.id)).filter((o) => o.id !== r.id).length;
+		const present = b.lastScanAt ? Math.max(b.present, Math.min(b.present + 1, b.copies - others)) : b.present;
+		const avail = present > 0 && !(b.present > 0);
+		stmts.push(env.DB.prepare(
+			"UPDATE libraryBarrels SET papers = ?, ignoredPapers = ?, present = ?, availableSince = " + (avail ? "?" : "availableSince") + ", unavailableSince = " + (present > 0 ? "NULL" : "unavailableSince") + ", updatedAt = ? WHERE id = ?"
+		).bind(...[JSON.stringify(papers), JSON.stringify(ignored), present, ...(avail ? [now] : []), now, b.id]));
 	}
 	await env.DB.batch(stmts);
-	if (b) { const recount = await libraryRecount(env, b, by); if (recount.length) await env.DB.batch(recount); }
+	if (b) await libraryRebalance(env, b, by);
+	await libraryPurge(request, ctx, r.world);
 	return json({ ok: true });
 }
 
 /** A missing copy is written off: the barrel's copies drop to what's accounted for. {barrelId} */
-async function handleLibraryStaffWriteOff(request, env) {
+async function handleLibraryStaffWriteOff(request, env, ctx) {
 	const auth = await requireLibraryStaff(request, env);
 	if (!auth.ok) return auth.response;
 	const body = await libraryBody(request);
@@ -3901,17 +4000,19 @@ async function handleLibraryStaffWriteOff(request, env) {
 		env.DB.prepare("UPDATE libraryBarrels SET copies = ?, missing = 0, missingSince = NULL, updatedAt = ? WHERE id = ?").bind(copies, now, b.id),
 		libraryEvent(env, b.world, b, "edited", null, by, "wrote off " + b.missing + " missing (copies: " + b.copies + " → " + copies + ")", now),
 	]);
+	await libraryPurge(request, ctx, b.world);
 	return json({ ok: true, changed: true });
 }
 
 /** The add-on's scans: {world, scans:[{id, present, papers:[names]}]}. */
-async function handleLibraryStaffScan(request, env) {
+async function handleLibraryStaffScan(request, env, ctx) {
 	const auth = await requireLibraryStaff(request, env);
 	if (!auth.ok) return auth.response;
 	const body = await libraryBody(request);
 	if (!body || !Array.isArray(body.scans)) return json({ error: "scans is required" }, 400);
 	const by = auth.admin.mcUsername || auth.admin.username;
 	const results = [];
+	const worlds = new Set();
 	for (const s of body.scans.slice(0, 50)) {
 		const b = await libraryBarrel(env, s.id);
 		if (!b) { results.push({ id: s.id, gone: true }); continue; }
@@ -3919,9 +4020,53 @@ async function handleLibraryStaffScan(request, env) {
 		const papers = (Array.isArray(s.papers) ? s.papers : []).map((p) => libraryClean(p, 40)).filter(Boolean).slice(0, 54);
 		const open = await libraryOpenFor(env, b.id);
 		await env.DB.batch(libraryApplyScan(env, b, present, papers, open, by));
+		await libraryRebalance(env, b, by, { raise: true });
+		worlds.add(b.world);
 		results.push({ id: b.id, ok: true });
 	}
+	for (const w of worlds) await libraryPurge(request, ctx, w);
 	return json({ ok: true, results });
+}
+
+// A normal mod user's report (SCTP 3.2+): when they close a registered barrel
+// they opened, the mod sends what's in it so a rare taken out or brought back
+// shows right away. Anyone can send one (no login, like shop uploads), so it
+// only opens and closes rentals: it never marks a copy missing or changes the
+// copies (staff scans do that). Rate-limited per connection; the mod sends one
+// report per barrel a moment after it closes, so the latest contents win.
+const LIBRARY_REPORTS = new Map(); // connection -> recent report times (this isolate only)
+function libraryReportAllowed(request) {
+	const now = Date.now();
+	const ip = request.headers.get("CF-Connecting-IP") || "?";
+	const recent = (LIBRARY_REPORTS.get(ip) || []).filter((t) => now - t < 10 * 60 * 1000);
+	if (recent.length >= 60) return false;
+	recent.push(now);
+	LIBRARY_REPORTS.set(ip, recent);
+	if (LIBRARY_REPORTS.size > 5000) LIBRARY_REPORTS.clear();
+	return true;
+}
+
+/** POST /library/report {world, dim, x, y, z, present, papers:[names], mcUsername} */
+async function handleLibraryReport(request, env, ctx) {
+	const body = await libraryBody(request);
+	if (!body) return json({ error: "Invalid JSON body" }, 400);
+	const world = libraryWorld(body.world);
+	const x = parseInt(body.x, 10), y = parseInt(body.y, 10), z = parseInt(body.z, 10);
+	if (!world || ![x, y, z].every(Number.isFinite)) return json({ error: "world, x, y and z are required" }, 400);
+	const dim = libraryClean(body.dim || "minecraft:overworld", 80);
+	const b = await env.DB.prepare("SELECT * FROM libraryBarrels WHERE world = ? AND dim = ? AND x = ? AND y = ? AND z = ?").bind(world, dim, x, y, z).first();
+	if (!b) return json({ ok: true, registered: false });
+	if (!libraryReportAllowed(request)) return json({ error: "Too many reports, try again in a bit.", code: "rateLimited" }, 429);
+	const name = String(body.mcUsername || "").trim();
+	const by = MC_USERNAME.test(name) ? name : "a mod user";
+	const present = Math.max(0, Math.min(1000, parseInt(body.present, 10) || 0));
+	const papers = (Array.isArray(body.papers) ? body.papers : []).map((p) => libraryClean(p, 40)).filter(Boolean).slice(0, 54);
+	const { group, open } = await libraryGroup(env, b);
+	const room = group.filter((g) => g.id !== b.id && g.lastScanAt).reduce((n, g) => n + libraryShort(g, open), 0);
+	await env.DB.batch(libraryApplyScan(env, b, present, papers, open.filter((r) => r.barrelId === b.id), by, { player: true, room }));
+	await libraryRebalance(env, b, by, { player: true });
+	await libraryPurge(request, ctx, world);
+	return json({ ok: true, registered: true });
 }
 
 // ---------------- mod popup ----------------
@@ -9960,6 +10105,7 @@ const ROUTES = [
 	["POST", "/library/staff/checkin", handleLibraryStaffCheckin],
 	["POST", "/library/staff/write-off", handleLibraryStaffWriteOff],
 	["POST", "/library/staff/scan", handleLibraryStaffScan],
+	["POST", "/library/report", handleLibraryReport],
 	["GET", "/faq", handleGetFaqPublic],
 	["GET", "/roadmap", handleGetRoadmap],
 	["GET", "/update-notice", handleGetUpdateNotice],

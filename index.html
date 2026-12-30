@@ -11,7 +11,7 @@
 <title>Snailcraft Trading Post</title>
 <link rel="icon" href="/sctp-logo.png">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Every shop on Snailcraft in one place: search listings, download the SCTP mod, play Rare-dle, trade on the marketplace.">
+<meta name="description" content="Every shop on Snailcraft in one place: search listings, download the SCTP mod, play Rare-dle, borrow rares from RentARare and the Tool Library.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="/site-nav.js" defer></script>
@@ -240,9 +240,9 @@
 			<div class="links"><a class="go" href="/rare-dle/">Play today's puzzle</a><a href="/rare-dle/#lbBody">Leaderboard</a></div>
 		</section>
 		<section class="mid market">
-			<a class="top" href="/marketplace/"><span class="ti">&#128722;</span><b>Marketplace</b><i class="badge" id="tMarket" hidden></i></a>
-			<p>Buy and sell with other players, take bids, and find people for jobs.</p>
-			<div class="links"><a class="go" href="/marketplace/">Browse</a><a href="/marketplace/#mine">Post a listing</a></div>
+			<a class="top" href="/library/"><span class="ti">&#128218;</span><b>RAR/TL</b></a>
+			<p>RentARare &amp; Tool Library: borrow rares on Firefly and Honeybee, see what's in and who has what.</p>
+			<div class="links"><a class="go" href="/library/">Browse</a><a href="/library/#firefly">RentARare</a><a href="/library/#honeybee">Tool Library</a></div>
 		</section>
 		<section class="mid">
 			<a class="top" href="/docs/faq"><span class="ti">&#128161;</span><b>Info &amp; help</b></a>
@@ -339,18 +339,11 @@
 		el.hidden = false;
 	});
 
-	// ---- live badges on the Rare-dle / Marketplace cards ----
+	// ---- live badge on the Rare-dle card ----
 	getJson("/raredle/leaderboard").then(function(d){
 		if(!d || !d.daily) return;
 		var t = $("tRaredle"); t.textContent = d.daily.length ? d.daily.length + (d.daily.length >= 25 ? "+" : "") + " solved today" : "New puzzle"; t.hidden = false;
 	});
-	// the marketplace was removed: the card says so and links the statement
-	var mc = document.querySelector("section.mid.market");
-	if(mc){
-		mc.querySelector("p").textContent = "The Snailcraft admins required us to remove the marketplace and live shop prices. This wasn't our decision.";
-		mc.querySelector(".links").innerHTML = '<a class="go" href="/statement/">Read our statement</a>';
-		var tm = $("tMarket"); tm.textContent = "Removed"; tm.hidden = false;
-	}
 
 	// ---- mapart of the day ----
 	getJson("/mapart/of-the-day").then(function(d){

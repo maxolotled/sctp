@@ -45,6 +45,8 @@ public abstract class InteractionMixin {
 			com.snailtools.shoplogger.storage.StorageTracker.onUse(pos);
 			// RentARare / Tool Library: opening a lit-up barrel turns the highlight off
 			com.snailtools.shoplogger.library.LibraryHighlight.onUse(pos);
+			// ...and a registered barrel you open is reported as you close it (LibraryReports)
+			com.snailtools.shoplogger.library.LibraryReports.onUse(pos);
 			// the Golden Shell: a chest by your gold beam
 			com.snailtools.shoplogger.hunt.HuntClient.onUse(net.minecraft.client.Minecraft.getInstance(), pos);
 		}
