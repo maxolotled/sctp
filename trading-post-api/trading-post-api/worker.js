@@ -19,7 +19,8 @@ import { makeHunt } from "./hunt.js";
 //     currency "display") — used only by the website's listings table. Filled-map shop
 //     scans are ignored on upload (maps live in the mapart gallery instead).
 //   GET /shared-shops      -> approved shared-shop entries
-//   GET /rare-items        -> {firefly: [...], honeybee: [...]}
+//   GET /rare-items        -> {firefly: [...], honeybee: [...]} (a world with registered library barrels: the rares on them)
+//   GET /library?world=    -> Rent-a-Rare / Tool Library: barrels, rares, who has what (see "rare library" below)
 //   GET /faq               -> faq entries
 //   GET /world-tiles/v1/<level>/<x>_<z>.webp -> Firefly world map tile (from R2, see handleWorldTile)
 //   GET /update-notice     -> {enabled, minVersion, message} — the mod checks this on
@@ -590,7 +591,7 @@ async function firstBannedItem(env, seller, itemNames) {
 // accounts existed — see requireAnyAdmin.
 const ADMIN_PERMISSION_BUCKETS = new Set([
 	"reports", "sharedShopRequests", "faq", "manualListings", "blockedSellers", "marketplaceListings", "updateNotice",
-	"suggestions", "bugReports", "playerReports", "manageMapart", "manageForms", "auctions", "siteNotice", "secretSanta", "shortLinks", "hunt", "maintenance",
+	"suggestions", "bugReports", "playerReports", "manageMapart", "manageForms", "auctions", "siteNotice", "secretSanta", "shortLinks", "hunt", "maintenance", "rareLibrary",
 ]);
 
 // Ranks bids for a seller's convenience using the shared CURRENCY_VALUE
@@ -2744,8 +2745,14 @@ async function handleGetSharedShops(request, env, ctx) {
 async function handleGetRareItems(request, env, ctx) {
 	return cachedGet(request, ctx, CACHE_TTL_SECONDS, async () => {
 		const { results } = await env.DB.prepare("SELECT world, itemName FROM rareItems").all();
+		// A world whose library barrels are registered (RAR/TL staff add-on) lists exactly
+		// the rares on those barrels' signs; the hand-made list only covers the others.
+		let lib = [];
+		try { lib = (await env.DB.prepare("SELECT DISTINCT world, rareName FROM libraryBarrels").all()).results || []; } catch (e) { /* tables not made yet */ }
+		const fromBarrels = new Set(lib.map((r) => r.world));
 		const out = { firefly: [], honeybee: [] };
-		for (const r of results) if (out[r.world]) out[r.world].push(r.itemName);
+		for (const r of results) if (out[r.world] && !fromBarrels.has(r.world)) out[r.world].push(r.itemName);
+		for (const r of lib) if (out[r.world]) out[r.world].push(r.rareName);
 		return out;
 	});
 }
@@ -3458,6 +3465,463 @@ async function handleAdminSetMaintenance(request, env) {
 		"ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, reason = excluded.reason, since = excluded.since, updatedAt = excluded.updatedAt, updatedBy = excluded.updatedBy"
 	).bind(enabled ? 1 : 0, reason || null, since, now, auth.admin.username).run();
 	return json({ ok: true });
+}
+
+// ---------------- rare library: Rent-a-Rare (Firefly) / Tool Library (Honeybee) ----------------
+// Staff with the "rareLibrary" permission register the library's barrels with
+// the RAR/TL staff add-on (an add-on for the SCTP mod). Each barrel holds
+// copies of the one rare named on the sign above it. The add-on scans them
+// when its player walks past (same switch as shop scanning): copies inside
+// are available, and every renamed paper in the barrel is one copy rented
+// out by the name on it. A copy that's neither inside nor on a paper (nor
+// checked out by hand) is missing. GET /library is the public view (the
+// /library/ page and the mod's RentARare / Tool Library tab), /library/staff/*
+// is for staff (the add-on, and /library/admin/ on the site).
+const LIBRARY_WORLDS = { firefly: "RentARare", honeybee: "Tool Library" };
+const LIBRARY_OVERDUE_MS = 3 * 24 * 60 * 60 * 1000;
+const LIBRARY_CACHE_SECONDS = 20;
+
+function libraryWorld(v) { const w = String(v || "").toLowerCase().trim(); return LIBRARY_WORLDS[w] ? w : null; }
+function libraryPersonKey(s) { return String(s || "").trim().replace(/^[.*]/, "").toLowerCase(); }
+function libraryClean(s, max = 64) { return String(s == null ? "" : s).replace(/§./g, "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max); }
+function libraryPapers(s) { try { const a = JSON.parse(s || "[]"); return Array.isArray(a) ? a.map(String) : []; } catch (e) { return []; } }
+function libraryEvent(env, world, barrel, type, person, by, detail, at) {
+	return env.DB.prepare("INSERT INTO libraryEvents (world, barrelId, rareName, type, person, by, at, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+		.bind(world, barrel ? barrel.id : null, barrel ? barrel.rareName : null, type, person || null, by || null, at || new Date().toISOString(), detail || null);
+}
+
+async function requireLibraryStaff(request, env) {
+	return requireAdminAuth(request, env, "rareLibrary");
+}
+
+/** The staff add-on signs in with its player's Minecraft name: only an sctp.nl account linked to that name with the rareLibrary permission (or a head admin) gets a session. */
+async function handleLibraryModLogin(request, env) {
+	let body;
+	try { body = await request.json(); } catch (e) { return json({ error: "Invalid JSON body" }, 400); }
+	const username = String(body.username || "").trim();
+	if (!MC_USERNAME.test(username)) return json({ error: "Bad login request." }, 400);
+	const { results } = await env.DB.prepare(
+		"SELECT * FROM admins WHERE lower(ltrim(mcUsername, '.*')) = lower(ltrim(?, '.*')) ORDER BY mcVerified DESC, createdAt ASC"
+	).bind(username).all();
+	const admin = results.find((a) => {
+		if (a.isHeadAdmin) return true;
+		try { return JSON.parse(a.permissions || "[]").includes("rareLibrary"); } catch (e) { return false; }
+	});
+	if (!admin) return json({ error: "No sctp.nl account with library access is linked to " + username + ".", code: "noPermission" }, 403);
+	const token = newToken();
+	const now = new Date();
+	const expiresAt = new Date(now.getTime() + ADMIN_SESSION_TTL_MS).toISOString();
+	await env.DB.prepare("INSERT INTO adminSessions (token, adminId, createdAt, expiresAt, scope) VALUES (?, ?, ?, ?, 'library')")
+		.bind(token, admin.id, now.toISOString(), expiresAt).run();
+	return json({ token, username: admin.username, mcUsername: admin.mcUsername, isHeadAdmin: !!admin.isHeadAdmin, expiresAt });
+}
+
+async function libraryLoad(env, world) {
+	const [b, r] = await Promise.all([
+		env.DB.prepare("SELECT * FROM libraryBarrels WHERE world = ? ORDER BY rareName COLLATE NOCASE, x, z, y DESC").bind(world).all(),
+		env.DB.prepare("SELECT * FROM libraryRentals WHERE world = ? AND inAt IS NULL ORDER BY outAt").bind(world).all(),
+	]);
+	return { barrels: b.results || [], open: r.results || [] };
+}
+
+function libraryStatus(b) {
+	if (!b.lastScanAt) return "unscanned";
+	if (b.present > 0) return "available";
+	if (b.rented.length) return "rented";
+	if (b.missing > 0) return "missing";
+	return "empty"; // no copies belong here right now (all written off)
+}
+
+/** The barrels plus a per-rare summary. staff adds ids, papers, notes and who did what. */
+function libraryView(world, barrels, open, staff) {
+	const now = Date.now();
+	const byBarrel = new Map();
+	for (const r of open) {
+		if (!byBarrel.has(r.barrelId)) byBarrel.set(r.barrelId, []);
+		byBarrel.get(r.barrelId).push(r);
+	}
+	const outBarrels = barrels.map((b) => {
+		const rented = (byBarrel.get(b.id) || []).map((r) => ({
+			person: r.person, since: r.outAt, overdue: now - Date.parse(r.outAt) > LIBRARY_OVERDUE_MS,
+			...(staff ? { id: r.id, source: r.source, openedBy: r.openedBy, note: r.note } : {}),
+		}));
+		const v = {
+			id: b.id, x: b.x, y: b.y, z: b.z, dim: b.dim, rareName: b.rareName, copies: b.copies, present: b.present,
+			missing: b.missing, missingSince: b.missingSince, availableSince: b.availableSince, unavailableSince: b.unavailableSince,
+			lastScanAt: b.lastScanAt, rented,
+		};
+		if (staff) Object.assign(v, { signText: b.signText, note: b.note, papers: libraryPapers(b.papers), lastScanBy: b.lastScanBy, addedAt: b.addedAt, addedBy: b.addedBy });
+		v.status = libraryStatus(v);
+		return v;
+	});
+	const rares = new Map();
+	for (const b of outBarrels) {
+		const k = b.rareName.toLowerCase();
+		let r = rares.get(k);
+		if (!r) { r = { name: b.rareName, copies: 0, available: 0, missing: 0, rented: [], barrels: [], scanned: false, unavailableSince: null, missingSince: null }; rares.set(k, r); }
+		r.copies += b.copies; r.available += b.present; r.missing += b.missing;
+		r.rented.push(...b.rented); r.barrels.push(b.id);
+		if (b.lastScanAt) r.scanned = true;
+		if (b.unavailableSince && (!r.unavailableSince || b.unavailableSince > r.unavailableSince)) r.unavailableSince = b.unavailableSince;
+		if (b.missingSince && (!r.missingSince || b.missingSince < r.missingSince)) r.missingSince = b.missingSince;
+	}
+	const rareList = [...rares.values()].map((r) => {
+		r.rented.sort((a, b) => String(a.since).localeCompare(String(b.since)));
+		r.overdue = r.rented.filter((x) => x.overdue).length;
+		r.status = !r.scanned ? "unscanned" : r.available > 0 ? "available" : r.rented.length ? "rented" : r.missing ? "missing" : "empty";
+		if (r.available > 0) r.unavailableSince = null;
+		return r;
+	}).sort((a, b) => a.name.localeCompare(b.name));
+	return {
+		world, label: LIBRARY_WORLDS[world], updatedAt: new Date().toISOString(), overdueDays: LIBRARY_OVERDUE_MS / 86400000,
+		barrels: outBarrels, rares: rareList,
+		totals: {
+			rares: rareList.length, copies: rareList.reduce((s, r) => s + r.copies, 0),
+			available: rareList.reduce((s, r) => s + r.available, 0), rented: open.filter((r) => barrels.some((b) => b.id === r.barrelId)).length,
+			overdue: rareList.reduce((s, r) => s + r.overdue, 0), missing: rareList.reduce((s, r) => s + r.missing, 0),
+		},
+	};
+}
+
+async function handleGetLibrary(request, env, ctx) {
+	const world = libraryWorld(new URL(request.url).searchParams.get("world")) || "firefly";
+	return cachedGet(request, ctx, LIBRARY_CACHE_SECONDS, async () => {
+		try {
+			const { barrels, open } = await libraryLoad(env, world);
+			return libraryView(world, barrels, open, false);
+		} catch (e) {
+			return libraryView(world, [], [], false); // tables not made yet
+		}
+	});
+}
+
+/**
+ * One barrel's scan: `present` copies of its rare inside, `papers` the names on
+ * the renamed papers inside. Returns the statements to run. With keepScan it
+ * only re-applies the barrel's last scan (after copies were changed by hand).
+ */
+function libraryApplyScan(env, b, present, papers, open, by, opts = {}) {
+	const now = new Date().toISOString();
+	const stmts = [];
+	let copies = Math.max(opts.copies != null ? opts.copies : b.copies, present + papers.length);
+	const unmatched = open.slice().sort((x, y) => String(x.outAt).localeCompare(String(y.outAt)));
+	for (const name of papers) {
+		const key = libraryPersonKey(name);
+		const i = unmatched.findIndex((r) => r.personKey === key);
+		if (i >= 0) {
+			const r = unmatched.splice(i, 1)[0];
+			// checked out by hand, and now its paper is in: from here on the paper decides
+			if (r.source !== "scan") stmts.push(env.DB.prepare("UPDATE libraryRentals SET source = 'scan' WHERE id = ?").bind(r.id));
+			continue;
+		}
+		stmts.push(env.DB.prepare(
+			"INSERT INTO libraryRentals (id, world, barrelId, rareName, person, personKey, outAt, source, openedBy) VALUES (?, ?, ?, ?, ?, ?, ?, 'scan', ?)"
+		).bind(crypto.randomUUID(), b.world, b.id, b.rareName, name, key, now, by));
+		stmts.push(libraryEvent(env, b.world, b, "out", name, by, null, now));
+	}
+	const close = (r) => {
+		stmts.push(env.DB.prepare("UPDATE libraryRentals SET inAt = ?, closedBy = ?, closeSource = 'scan' WHERE id = ?").bind(now, by, r.id));
+		stmts.push(libraryEvent(env, b.world, b, "in", r.person, by, null, now));
+	};
+	// a paper that's gone means that copy came back
+	for (const r of unmatched.filter((r) => r.source !== "manual")) close(r);
+	// copies checked out by hand stay out while a copy is unaccounted for; the rest are back
+	const manual = unmatched.filter((r) => r.source === "manual");
+	const unaccounted = Math.max(0, copies - present - papers.length);
+	for (const r of manual.slice(unaccounted)) close(r);
+	const missing = Math.max(0, unaccounted - Math.min(manual.length, unaccounted));
+
+	let missingSince = b.missingSince;
+	if (missing > 0 && !(b.missing > 0)) {
+		missingSince = now;
+		stmts.push(libraryEvent(env, b.world, b, "missing", null, by, missing + (missing === 1 ? " copy" : " copies") + " not in the barrel and not on a paper", now));
+	} else if (missing === 0 && b.missing > 0) {
+		missingSince = null;
+		stmts.push(libraryEvent(env, b.world, b, "found", null, by, null, now));
+	}
+	const wasScanned = !!b.lastScanAt;
+	const wasAvail = wasScanned && b.present > 0;
+	const availableSince = present > 0 ? (wasAvail && b.availableSince ? b.availableSince : now) : null;
+	const unavailableSince = present > 0 ? null : (wasScanned && !wasAvail && b.unavailableSince ? b.unavailableSince : now);
+	stmts.push(env.DB.prepare(
+		"UPDATE libraryBarrels SET copies = ?, present = ?, papers = ?, missing = ?, missingSince = ?, availableSince = ?, unavailableSince = ?, " +
+		(opts.keepScan ? "" : "lastScanAt = ?, lastScanBy = ?, ") + "updatedAt = ? WHERE id = ?"
+	).bind(...[copies, present, JSON.stringify(papers), missing, missingSince, availableSince, unavailableSince,
+		...(opts.keepScan ? [] : [now, by]), now, b.id]));
+	return stmts;
+}
+
+async function libraryOpenFor(env, barrelId) {
+	const { results } = await env.DB.prepare("SELECT * FROM libraryRentals WHERE barrelId = ? AND inAt IS NULL ORDER BY outAt").bind(barrelId).all();
+	return results || [];
+}
+
+/** After a manual check-out/in or a change of copies: recount what's missing without a new scan. */
+async function libraryRecount(env, b, by) {
+	if (!b.lastScanAt) return [];
+	const open = await libraryOpenFor(env, b.id);
+	const papers = libraryPapers(b.papers);
+	const manual = open.filter((r) => r.source === "manual").length;
+	const missing = Math.max(0, b.copies - b.present - papers.length - manual);
+	const now = new Date().toISOString();
+	const stmts = [];
+	let missingSince = b.missingSince;
+	if (missing > 0 && !(b.missing > 0)) { missingSince = now; stmts.push(libraryEvent(env, b.world, b, "missing", null, by, null, now)); }
+	else if (missing === 0 && b.missing > 0) { missingSince = null; stmts.push(libraryEvent(env, b.world, b, "found", null, by, null, now)); }
+	stmts.push(env.DB.prepare("UPDATE libraryBarrels SET missing = ?, missingSince = ?, updatedAt = ? WHERE id = ?").bind(missing, missingSince, now, b.id));
+	return stmts;
+}
+
+async function libraryBody(request) {
+	try { return await request.json(); } catch (e) { return null; }
+}
+async function libraryBarrel(env, id) {
+	return id ? env.DB.prepare("SELECT * FROM libraryBarrels WHERE id = ?").bind(String(id)).first() : null;
+}
+
+async function handleLibraryStaffOverview(request, env) {
+	const auth = await requireLibraryStaff(request, env);
+	if (!auth.ok) return auth.response;
+	const url = new URL(request.url);
+	const world = libraryWorld(url.searchParams.get("world"));
+	if (!world) return json({ error: "world must be firefly or honeybee" }, 400);
+	const { barrels, open } = await libraryLoad(env, world);
+	const view = libraryView(world, barrels, open, true);
+	view.me = { username: auth.admin.username, mcUsername: auth.admin.mcUsername || null, isHeadAdmin: !!auth.admin.isHeadAdmin };
+	if (url.searchParams.get("lite") === "1") return json(view);
+
+	const [events, all] = await Promise.all([
+		env.DB.prepare("SELECT * FROM libraryEvents WHERE world = ? ORDER BY id DESC LIMIT 400").bind(world).all(),
+		env.DB.prepare("SELECT * FROM libraryRentals WHERE world = ? ORDER BY outAt DESC LIMIT 5000").bind(world).all(),
+	]);
+	view.events = events.results || [];
+	const now = Date.now();
+	const people = new Map();
+	const perRare = new Map();
+	for (const r of all.results || []) {
+		let p = people.get(r.personKey);
+		if (!p) { p = { person: r.person, key: r.personKey, rentals: 0, out: 0, overdue: 0, lateReturns: 0, totalMs: 0, lastOutAt: null, rares: {} }; people.set(r.personKey, p); }
+		const end = r.inAt ? Date.parse(r.inAt) : now;
+		const ms = Math.max(0, end - Date.parse(r.outAt));
+		p.rentals++; p.totalMs += ms;
+		if (!r.inAt) { p.out++; if (ms > LIBRARY_OVERDUE_MS) p.overdue++; }
+		else if (ms > LIBRARY_OVERDUE_MS) p.lateReturns++;
+		if (!p.lastOutAt || r.outAt > p.lastOutAt) p.lastOutAt = r.outAt;
+		p.rares[r.rareName] = (p.rares[r.rareName] || 0) + 1;
+		let q = perRare.get(r.rareName);
+		if (!q) { q = { name: r.rareName, rentals: 0, totalMs: 0 }; perRare.set(r.rareName, q); }
+		q.rentals++; q.totalMs += ms;
+	}
+	view.people = [...people.values()].sort((a, b) => b.out - a.out || String(b.lastOutAt).localeCompare(String(a.lastOutAt)));
+	view.popular = [...perRare.values()].sort((a, b) => b.rentals - a.rentals);
+	return json(view);
+}
+
+async function handleLibraryStaffHistory(request, env) {
+	const auth = await requireLibraryStaff(request, env);
+	if (!auth.ok) return auth.response;
+	const url = new URL(request.url);
+	const world = libraryWorld(url.searchParams.get("world"));
+	if (!world) return json({ error: "world must be firefly or honeybee" }, 400);
+	const where = ["world = ?"], args = [world];
+	const person = url.searchParams.get("person");
+	if (person) { where.push("personKey = ?"); args.push(libraryPersonKey(person)); }
+	const rare = url.searchParams.get("rare");
+	if (rare) { where.push("lower(rareName) = lower(?)"); args.push(rare); }
+	const barrel = url.searchParams.get("barrelId");
+	if (barrel) { where.push("barrelId = ?"); args.push(barrel); }
+	const limit = Math.min(1000, Math.max(1, parseInt(url.searchParams.get("limit") || "300", 10) || 300));
+	const { results } = await env.DB.prepare("SELECT * FROM libraryRentals WHERE " + where.join(" AND ") + " ORDER BY outAt DESC LIMIT " + limit).bind(...args).all();
+	const now = Date.now();
+	return json({ rentals: (results || []).map((r) => ({ ...r, overdue: !r.inAt && now - Date.parse(r.outAt) > LIBRARY_OVERDUE_MS })) });
+}
+
+/** Add one barrel, or several ({barrels:[...]}); a barrel already registered at that spot gets the new sign text instead. */
+async function handleLibraryStaffAdd(request, env) {
+	const auth = await requireLibraryStaff(request, env);
+	if (!auth.ok) return auth.response;
+	const body = await libraryBody(request);
+	if (!body) return json({ error: "Invalid JSON body" }, 400);
+	const world = libraryWorld(body.world);
+	if (!world) return json({ error: "world must be firefly or honeybee" }, 400);
+	const list = Array.isArray(body.barrels) ? body.barrels.slice(0, 200) : [body];
+	const by = auth.admin.username;
+	const now = new Date().toISOString();
+	const out = [];
+	for (const it of list) {
+		const x = parseInt(it.x, 10), y = parseInt(it.y, 10), z = parseInt(it.z, 10);
+		if (![x, y, z].every(Number.isFinite)) continue;
+		const dim = libraryClean(it.dim || "minecraft:overworld", 80);
+		const rareName = libraryClean(it.rareName, 80);
+		if (!rareName) continue;
+		const signText = libraryClean(it.signText, 200) || null;
+		const copies = Math.max(1, Math.min(64, parseInt(it.copies, 10) || 1));
+		const existing = await env.DB.prepare("SELECT * FROM libraryBarrels WHERE world = ? AND dim = ? AND x = ? AND y = ? AND z = ?").bind(world, dim, x, y, z).first();
+		if (existing) {
+			out.push({ id: existing.id, existed: true });
+			continue;
+		}
+		const id = crypto.randomUUID();
+		await env.DB.batch([
+			env.DB.prepare("INSERT INTO libraryBarrels (id, world, dim, x, y, z, rareName, signText, copies, addedAt, addedBy, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+				.bind(id, world, dim, x, y, z, rareName, signText, copies, now, by, now),
+			libraryEvent(env, world, { id, rareName }, "added", null, by, x + " " + y + " " + z, now),
+		]);
+		out.push({ id, existed: false });
+	}
+	return json({ ok: true, added: out.filter((o) => !o.existed).length, results: out });
+}
+
+async function handleLibraryStaffRemove(request, env) {
+	const auth = await requireLibraryStaff(request, env);
+	if (!auth.ok) return auth.response;
+	const body = await libraryBody(request);
+	if (!body) return json({ error: "Invalid JSON body" }, 400);
+	const ids = (Array.isArray(body.ids) ? body.ids : [body.id]).filter(Boolean).slice(0, 200).map(String);
+	const by = auth.admin.username;
+	const now = new Date().toISOString();
+	let removed = 0;
+	for (const id of ids) {
+		const b = await libraryBarrel(env, id);
+		if (!b) continue;
+		await env.DB.batch([
+			env.DB.prepare("UPDATE libraryRentals SET inAt = ?, closedBy = ?, closeSource = 'removed' WHERE barrelId = ? AND inAt IS NULL").bind(now, by, id),
+			env.DB.prepare("DELETE FROM libraryBarrels WHERE id = ?").bind(id),
+			libraryEvent(env, b.world, b, "removed", null, by, b.x + " " + b.y + " " + b.z, now),
+		]);
+		removed++;
+	}
+	return json({ ok: true, removed });
+}
+
+/** {id, rareName?, copies?, note?} */
+async function handleLibraryStaffUpdate(request, env) {
+	const auth = await requireLibraryStaff(request, env);
+	if (!auth.ok) return auth.response;
+	const body = await libraryBody(request);
+	if (!body) return json({ error: "Invalid JSON body" }, 400);
+	const b = await libraryBarrel(env, body.id);
+	if (!b) return json({ error: "That barrel isn't registered (anymore)." }, 404);
+	const by = auth.admin.username;
+	const now = new Date().toISOString();
+	const changes = [];
+	const stmts = [];
+	if (body.rareName != null) {
+		const name = libraryClean(body.rareName, 80);
+		if (!name) return json({ error: "The rare's name can't be empty." }, 400);
+		if (name !== b.rareName) {
+			changes.push("rare: " + b.rareName + " → " + name);
+			stmts.push(env.DB.prepare("UPDATE libraryBarrels SET rareName = ?, updatedAt = ? WHERE id = ?").bind(name, now, b.id));
+			stmts.push(env.DB.prepare("UPDATE libraryRentals SET rareName = ? WHERE barrelId = ? AND inAt IS NULL").bind(name, b.id));
+			b.rareName = name;
+		}
+	}
+	if (body.note != null) {
+		const note = libraryClean(body.note, 300) || null;
+		if (note !== b.note) { changes.push("note"); stmts.push(env.DB.prepare("UPDATE libraryBarrels SET note = ?, updatedAt = ? WHERE id = ?").bind(note, now, b.id)); }
+	}
+	if (body.copies != null) {
+		const copies = Math.max(0, Math.min(64, parseInt(body.copies, 10) || 0));
+		if (copies !== b.copies) {
+			changes.push("copies: " + b.copies + " → " + copies);
+			stmts.push(env.DB.prepare("UPDATE libraryBarrels SET copies = ?, updatedAt = ? WHERE id = ?").bind(copies, now, b.id));
+			b.copies = copies;
+			stmts.push(...(await libraryRecount(env, b, by)));
+		}
+	}
+	if (!changes.length) return json({ ok: true, changed: false });
+	stmts.push(libraryEvent(env, b.world, b, "edited", null, by, changes.join(", "), now));
+	await env.DB.batch(stmts);
+	return json({ ok: true, changed: true });
+}
+
+/** Staff check a copy out by hand: {barrelId, person, note?}. */
+async function handleLibraryStaffCheckout(request, env) {
+	const auth = await requireLibraryStaff(request, env);
+	if (!auth.ok) return auth.response;
+	const body = await libraryBody(request);
+	if (!body) return json({ error: "Invalid JSON body" }, 400);
+	const b = await libraryBarrel(env, body.barrelId);
+	if (!b) return json({ error: "That barrel isn't registered (anymore)." }, 404);
+	const person = libraryClean(body.person, 40);
+	if (!person) return json({ error: "Who has it? Fill in their name." }, 400);
+	const by = auth.admin.username;
+	const now = new Date().toISOString();
+	const open = await libraryOpenFor(env, b.id);
+	if (open.length >= b.copies) return json({ error: "Every copy in this barrel is already checked out. Raise its copies first if there's another one." }, 409);
+	await env.DB.batch([
+		env.DB.prepare("INSERT INTO libraryRentals (id, world, barrelId, rareName, person, personKey, outAt, source, openedBy, note) VALUES (?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?)")
+			.bind(crypto.randomUUID(), b.world, b.id, b.rareName, person, libraryPersonKey(person), now, by, libraryClean(body.note, 200) || null),
+		libraryEvent(env, b.world, b, "manualOut", person, by, null, now),
+	]);
+	const recount = await libraryRecount(env, b, by);
+	if (recount.length) await env.DB.batch(recount);
+	return json({ ok: true });
+}
+
+/** Staff check a rental back in by hand: {rentalId}. */
+async function handleLibraryStaffCheckin(request, env) {
+	const auth = await requireLibraryStaff(request, env);
+	if (!auth.ok) return auth.response;
+	const body = await libraryBody(request);
+	if (!body) return json({ error: "Invalid JSON body" }, 400);
+	const r = body.rentalId ? await env.DB.prepare("SELECT * FROM libraryRentals WHERE id = ?").bind(String(body.rentalId)).first() : null;
+	if (!r || r.inAt) return json({ error: "That rental is already checked in." }, 404);
+	const b = await libraryBarrel(env, r.barrelId);
+	const by = auth.admin.username;
+	const now = new Date().toISOString();
+	const stmts = [
+		env.DB.prepare("UPDATE libraryRentals SET inAt = ?, closedBy = ?, closeSource = 'manual' WHERE id = ?").bind(now, by, r.id),
+		libraryEvent(env, r.world, b || { id: r.barrelId, rareName: r.rareName }, "manualIn", r.person, by, null, now),
+	];
+	if (b) {
+		// its paper won't be read as a rental again until it's taken out and put back
+		const papers = libraryPapers(b.papers);
+		const i = papers.findIndex((p) => libraryPersonKey(p) === r.personKey);
+		if (i >= 0) { papers.splice(i, 1); stmts.push(env.DB.prepare("UPDATE libraryBarrels SET papers = ? WHERE id = ?").bind(JSON.stringify(papers), b.id)); b.papers = JSON.stringify(papers); }
+	}
+	await env.DB.batch(stmts);
+	if (b) { const recount = await libraryRecount(env, b, by); if (recount.length) await env.DB.batch(recount); }
+	return json({ ok: true });
+}
+
+/** A missing copy is written off: the barrel's copies drop to what's accounted for. {barrelId} */
+async function handleLibraryStaffWriteOff(request, env) {
+	const auth = await requireLibraryStaff(request, env);
+	if (!auth.ok) return auth.response;
+	const body = await libraryBody(request);
+	if (!body) return json({ error: "Invalid JSON body" }, 400);
+	const b = await libraryBarrel(env, body.barrelId);
+	if (!b) return json({ error: "That barrel isn't registered (anymore)." }, 404);
+	if (!(b.missing > 0)) return json({ ok: true, changed: false });
+	const by = auth.admin.username;
+	const now = new Date().toISOString();
+	const copies = Math.max(0, b.copies - b.missing);
+	await env.DB.batch([
+		env.DB.prepare("UPDATE libraryBarrels SET copies = ?, missing = 0, missingSince = NULL, updatedAt = ? WHERE id = ?").bind(copies, now, b.id),
+		libraryEvent(env, b.world, b, "edited", null, by, "wrote off " + b.missing + " missing (copies: " + b.copies + " → " + copies + ")", now),
+	]);
+	return json({ ok: true, changed: true });
+}
+
+/** The add-on's scans: {world, scans:[{id, present, papers:[names]}]}. */
+async function handleLibraryStaffScan(request, env) {
+	const auth = await requireLibraryStaff(request, env);
+	if (!auth.ok) return auth.response;
+	const body = await libraryBody(request);
+	if (!body || !Array.isArray(body.scans)) return json({ error: "scans is required" }, 400);
+	const by = auth.admin.mcUsername || auth.admin.username;
+	const results = [];
+	for (const s of body.scans.slice(0, 50)) {
+		const b = await libraryBarrel(env, s.id);
+		if (!b) { results.push({ id: s.id, gone: true }); continue; }
+		const present = Math.max(0, Math.min(1000, parseInt(s.present, 10) || 0));
+		const papers = (Array.isArray(s.papers) ? s.papers : []).map((p) => libraryClean(p, 40)).filter(Boolean).slice(0, 54);
+		const open = await libraryOpenFor(env, b.id);
+		await env.DB.batch(libraryApplyScan(env, b, present, papers, open, by));
+		results.push({ id: b.id, ok: true });
+	}
+	return json({ ok: true, results });
 }
 
 // ---------------- mod popup ----------------
@@ -9485,6 +9949,17 @@ const ROUTES = [
 	["POST", "/shared-shop-requests", handleSubmitSharedShopRequest],
 	["GET", "/shared-shops", handleGetSharedShops],
 	["GET", "/rare-items", handleGetRareItems],
+	["GET", "/library", handleGetLibrary],
+	["POST", "/library/mod-login", handleLibraryModLogin],
+	["GET", "/library/staff/overview", handleLibraryStaffOverview],
+	["GET", "/library/staff/history", handleLibraryStaffHistory],
+	["POST", "/library/staff/barrels/add", handleLibraryStaffAdd],
+	["POST", "/library/staff/barrels/remove", handleLibraryStaffRemove],
+	["POST", "/library/staff/barrels/update", handleLibraryStaffUpdate],
+	["POST", "/library/staff/checkout", handleLibraryStaffCheckout],
+	["POST", "/library/staff/checkin", handleLibraryStaffCheckin],
+	["POST", "/library/staff/write-off", handleLibraryStaffWriteOff],
+	["POST", "/library/staff/scan", handleLibraryStaffScan],
 	["GET", "/faq", handleGetFaqPublic],
 	["GET", "/roadmap", handleGetRoadmap],
 	["GET", "/update-notice", handleGetUpdateNotice],

@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="/maintenance.js"></script>
+<title>Library staff · SCTP</title>
+<link rel="icon" href="/sctp-logo.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+	:root{
+		--bg:#101B14; --bg-rgb:16,27,20; --panel:#1B2A20; --panel-alt:#22332A; --line:#33453A;
+		--muted:#8FA593; --text:#EAEFE7; --shell:#D9C89A;
+		--accent:#B7E23D; --accent-rgb:183,226,61; --accent-dim:#87AE29; --accent-ink:#16210F;
+		--warn:#E2A33D; --bad:#E2643D;
+		--ok:#5BD17A; --ok-rgb:91,209,122; --bad-rgb:226,100,61; --warn-rgb:226,163,61;
+		--font-display:'Fraunces',serif; --font-body:'Inter',sans-serif; --font-mono:'JetBrains Mono',monospace;
+	}
+	*{box-sizing:border-box;}
+	body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-body);line-height:1.5;font-size:14px;}
+	a{color:var(--accent);}
+	a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px;}
+	.wrap{max-width:1200px;margin:0 auto;padding:0 24px;}
+	header.site{border-bottom:1px solid var(--line);padding:24px 0;}
+	.header-row{display:flex;align-items:center;justify-content:space-between;gap:14px;}
+	.brand-row{display:flex;align-items:center;gap:12px;min-width:0;}
+	.brand-mark{flex:0 0 auto;width:34px;height:34px;border-radius:8px;background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;font-size:17px;}
+	header.site h1{font-family:var(--font-display);font-weight:600;font-size:23px;margin:0;}
+	main{padding:24px 0 60px;}
+	.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:0 0 14px;}
+	.seg{display:flex;gap:6px;flex-wrap:wrap;}
+	.seg button{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--muted);font:600 13px var(--font-body);padding:7px 13px;border-radius:999px;cursor:pointer;}
+	.seg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
+	.seg button .n{font:500 11px var(--font-mono);margin-left:4px;opacity:.8;}
+	.stats{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px;padding:0;list-style:none;}
+	.stats li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 13px;min-width:90px;}
+	.stats b{display:block;font:600 19px var(--font-mono);font-variant-numeric:tabular-nums;}
+	.stats span{font-size:12px;color:var(--muted);}
+	.stats .ok b{color:var(--ok);} .stats .warn b{color:var(--warn);} .stats .bad b{color:var(--bad);}
+	section.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:0 0 14px;}
+	.card-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line);}
+	.card-head h2{margin:0;font:600 15px var(--font-body);}
+	.card-head p{margin:2px 0 0;color:var(--muted);font-size:12.5px;}
+	.scroll{overflow-x:auto;}
+	table{width:100%;border-collapse:collapse;font-size:13px;}
+	th{text-align:left;font:600 11px var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:8px 12px;border-bottom:1px solid var(--line);white-space:nowrap;}
+	td{padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.04);vertical-align:middle;}
+	tr:last-child td{border-bottom:0;}
+	td.num,th.num{text-align:right;font-family:var(--font-mono);font-variant-numeric:tabular-nums;}
+	td .ic{width:22px;height:22px;image-rendering:pixelated;vertical-align:middle;margin-right:8px;}
+	.pos{font:12px var(--font-mono);color:var(--muted);white-space:nowrap;}
+	.muted{color:var(--muted);}
+	.late{color:var(--bad);font-weight:600;}
+	.pill{font:600 11px var(--font-body);padding:2px 8px;border-radius:999px;white-space:nowrap;border:1px solid transparent;}
+	.pill.available{color:var(--ok);background:rgba(var(--ok-rgb),.12);border-color:rgba(var(--ok-rgb),.35);}
+	.pill.rented{color:var(--warn);background:rgba(var(--warn-rgb),.12);border-color:rgba(var(--warn-rgb),.35);}
+	.pill.missing{color:var(--bad);background:rgba(var(--bad-rgb),.14);border-color:rgba(var(--bad-rgb),.4);}
+	.pill.unscanned,.pill.empty,.pill.manual{color:var(--muted);background:var(--panel-alt);border-color:var(--line);}
+	.btn{appearance:none;border:1px solid var(--line);background:var(--panel-alt);color:var(--text);font:600 12px var(--font-body);padding:5px 10px;border-radius:7px;cursor:pointer;white-space:nowrap;}
+	.btn:hover{border-color:var(--accent-dim);}
+	.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
+	.btn.danger{color:var(--bad);}
+	.btn[disabled]{opacity:.5;cursor:default;}
+	.actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;}
+	input[type=text],input[type=search],input[type=number],select{background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:7px;padding:6px 9px;font:13px var(--font-body);}
+	input[type=number]{width:70px;}
+	.toolbar{display:flex;gap:8px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line);}
+	.toolbar input[type=search]{flex:1 1 220px;min-width:0;}
+	.empty{padding:26px 16px;text-align:center;color:var(--muted);}
+	.gate{max-width:520px;margin:40px auto;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:28px 24px;}
+	.gate h2{font-family:var(--font-display);margin:0 0 8px;}
+	.gate p{color:var(--muted);margin:0;}
+	.msg{position:fixed;right:16px;bottom:16px;z-index:60;background:var(--panel-alt);border:1px solid var(--line);border-radius:10px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:360px;}
+	.msg.err{border-color:var(--bad);}
+	dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:0;width:min(440px,calc(100vw - 32px));}
+	dialog::backdrop{background:rgba(0,0,0,.55);}
+	dialog form{padding:18px;display:grid;gap:12px;}
+	dialog h3{margin:0;font:600 16px var(--font-body);}
+	dialog label{display:grid;gap:4px;font-size:12.5px;color:var(--muted);}
+	dialog label input,dialog label select,dialog label textarea{width:100%;color:var(--text);}
+	dialog textarea{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 9px;font:13px var(--font-body);min-height:60px;resize:vertical;}
+	dialog .row{display:flex;gap:8px;justify-content:flex-end;}
+	.err-text{color:var(--bad);font-size:12.5px;min-height:1em;}
+	.ev-type{font:600 11px var(--font-mono);text-transform:uppercase;letter-spacing:.04em;}
+	.ev-out,.ev-manualOut{color:var(--warn);} .ev-in,.ev-manualIn,.ev-found{color:var(--ok);} .ev-missing,.ev-removed{color:var(--bad);} .ev-added,.ev-edited{color:var(--muted);}
+	.howto{padding:12px 14px;color:var(--muted);font-size:13px;}
+	.howto b{color:var(--text);}
+	footer.site{border-top:1px solid var(--line);color:var(--muted);font-size:13px;padding:20px 0;text-align:center;}
+	@media (max-width:640px){ .wrap{padding:0 14px;} }
+</style>
+<link rel="stylesheet" href="/theme.css">
+<script src="/theme.js" defer></script>
+<link rel="stylesheet" href="/site.css">
+<script src="/site-nav.js" defer></script>
+<script src="/account-widget.js" defer></script>
+</head>
+<body>
+
+<header class="site">
+	<div class="wrap header-row">
+		<div class="brand-row">
+			<div class="brand-mark" aria-hidden="true">&#128218;</div>
+			<h1>Library staff</h1>
+		</div>
+		<nav id="siteNavMount"></nav>
+	</div>
+</header>
+
+<main class="wrap" id="app">
+	<div class="gate" id="gate">
+		<h2>Library staff only</h2>
+		<p id="gateText">Sign in (top right) with an sctp.nl account that has the RentARare / Tool Library permission.</p>
+	</div>
+
+	<div id="staff" hidden>
+		<div class="bar">
+			<div class="seg" id="worlds">
+				<button data-world="firefly" aria-pressed="true">RentARare · Firefly</button>
+				<button data-world="honeybee" aria-pressed="false">Tool Library · Honeybee</button>
+			</div>
+			<div class="seg">
+				<a class="btn" id="publicLink" href="/library/">Public page &rarr;</a>
+				<button class="btn" id="refresh">Refresh</button>
+			</div>
+		</div>
+		<ul class="stats" id="stats"></ul>
+		<div class="bar"><div class="seg" id="views"></div></div>
+		<div id="view"></div>
+	</div>
+</main>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+<div class="msg" id="msg" hidden></div>
+
+<footer class="site"><div class="wrap">Community-maintained · not affiliated with Snailcraft or its staff</div></footer>
+
+<script>
+(function(){
+	var API_BASE = "https://snailcraft-trading-post.snailcraft-trading-post.workers.dev";
+	var VIEWS = [["attention","Needs attention"],["out","Checked out"],["barrels","Barrels"],["people","People"],["activity","Activity"],["setup","Setting up"]];
+	var world = "firefly", view = "attention", data = null, rareIndex = {}, session = null, personOpen = null, personHist = null, q = "";
+
+	function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+	function alpha(s){ return String(s || "").toLowerCase().replace(/[^a-z]/g, ""); }
+	function ago(iso){
+		if (!iso) return "—";
+		var ms = Math.max(0, Date.now() - Date.parse(iso));
+		var m = Math.floor(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24);
+		if (d >= 1) return d + "d" + (h % 24 ? " " + (h % 24) + "h" : "");
+		if (h >= 1) return h + "h" + (m % 60 ? " " + (m % 60) + "m" : "");
+		return Math.max(1, m) + "m";
+	}
+	function dur(ms){ var h = Math.floor(ms / 3600000), d = Math.floor(h / 24); return d ? d + "d " + (h % 24) + "h" : h + "h"; }
+	function when(iso){ if (!iso) return "—"; var d = new Date(iso); return d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }); }
+	function icon(name){ var r = rareIndex[alpha(name)]; return r && r.texture ? '<img class="ic" src="' + esc(r.texture) + '" alt="">' : ""; }
+	function toast(text, err){
+		var m = document.getElementById("msg"); m.textContent = text; m.className = "msg" + (err ? " err" : ""); m.hidden = false;
+		clearTimeout(toast.t); toast.t = setTimeout(function(){ m.hidden = true; }, err ? 6000 : 3000);
+	}
+
+	function readSession(){
+		try { var s = JSON.parse(localStorage.getItem("sctp_session") || "null"); if (s && s.expiresAt && Date.parse(s.expiresAt) < Date.now()) s = null; return s; } catch (e) { return null; }
+	}
+	function api(path, body){
+		var opts = { headers: { Authorization: "Bearer " + session.token } };
+		if (body) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+		return fetch(API_BASE + path, opts).then(function(r){
+			return r.json().catch(function(){ return {}; }).then(function(d){
+				if (!r.ok) throw new Error(d.error || ("Request failed (" + r.status + ")"));
+				return d;
+			});
+		});
+	}
+
+	function gate(){
+		session = readSession();
+		var ok = session && (session.isHeadAdmin || (session.permissions || []).indexOf("rareLibrary") >= 0);
+		document.getElementById("gate").hidden = !!ok;
+		document.getElementById("staff").hidden = !ok;
+		if (session && !ok) document.getElementById("gateText").textContent = "Your account (" + session.username + ") doesn't have the RentARare / Tool Library permission. A head admin can add it in the admin portal.";
+		return ok;
+	}
+
+	function load(){
+		document.getElementById("view").innerHTML = '<div class="empty">Loading…</div>';
+		return api("/library/staff/overview?world=" + world).then(function(d){ data = d; render(); }).catch(function(e){
+			document.getElementById("view").innerHTML = '<div class="empty">' + esc(e.message) + "</div>";
+		});
+	}
+	function refresh(){ return api("/library/staff/overview?world=" + world).then(function(d){ data = d; render(); }); }
+
+	function allOpen(){
+		var out = [];
+		data.barrels.forEach(function(b){ b.rented.forEach(function(r){ out.push({ r: r, b: b }); }); });
+		return out.sort(function(a, b){ return String(a.r.since).localeCompare(String(b.r.since)); });
+	}
+	function counts(){
+		var open = allOpen();
+		return {
+			attention: open.filter(function(x){ return x.r.overdue; }).length + data.barrels.filter(function(b){ return b.missing > 0 || !b.lastScanAt; }).length,
+			out: open.length, barrels: data.barrels.length, people: (data.people || []).length, activity: null, setup: null
+		};
+	}
+
+	function render(){
+		var t = data.totals;
+		document.getElementById("stats").innerHTML = [
+			[t.rares, "rares"], [data.barrels.length, "barrels"], [t.copies, "copies"], [t.available, "available", "ok"],
+			[t.rented, "checked out", "warn"], [t.overdue, "overdue", t.overdue ? "bad" : ""], [t.missing, "missing", t.missing ? "bad" : ""]
+		].map(function(s){ return '<li class="' + (s[2] || "") + '"><b>' + s[0] + "</b><span>" + s[1] + "</span></li>"; }).join("");
+		var c = counts();
+		document.getElementById("views").innerHTML = VIEWS.map(function(v){
+			return '<button data-view="' + v[0] + '" aria-pressed="' + (view === v[0]) + '">' + v[1] + (c[v[0]] != null ? '<span class="n">' + c[v[0]] + "</span>" : "") + "</button>";
+		}).join("");
+		document.getElementById("publicLink").href = "/library/#" + world;
+		var el = document.getElementById("view");
+		el.innerHTML = ({ attention: vAttention, out: vOut, barrels: vBarrels, people: vPeople, activity: vActivity, setup: vSetup })[view]();
+	}
+
+	function outTable(list, empty){
+		if (!list.length) return '<div class="empty">' + empty + "</div>";
+		return '<div class="scroll"><table><thead><tr><th>Rare</th><th>Who</th><th>Out for</th><th>Since</th><th>How</th><th>Barrel</th><th></th></tr></thead><tbody>' +
+			list.map(function(x){
+				return "<tr><td>" + icon(x.b.rareName) + esc(x.b.rareName) + "</td>" +
+					'<td><a href="#" data-person="' + esc(x.r.person) + '">' + esc(x.r.person) + "</a></td>" +
+					"<td>" + (x.r.overdue ? '<span class="late">' + ago(x.r.since) + "</span>" : ago(x.r.since)) + "</td>" +
+					'<td class="muted">' + when(x.r.since) + "</td>" +
+					"<td>" + (x.r.source === "manual" ? '<span class="pill manual" title="Checked out by ' + esc(x.r.openedBy || "staff") + '">by hand</span>' : '<span class="muted">paper</span>') + "</td>" +
+					'<td class="pos">' + x.b.x + " " + x.b.y + " " + x.b.z + "</td>" +
+					'<td><div class="actions"><button class="btn" data-checkin="' + esc(x.r.id) + '">Check in</button></div></td></tr>';
+			}).join("") + "</tbody></table></div>";
+	}
+
+	function vAttention(){
+		var open = allOpen();
+		var overdue = open.filter(function(x){ return x.r.overdue; });
+		var missing = data.barrels.filter(function(b){ return b.missing > 0; });
+		var unscanned = data.barrels.filter(function(b){ return !b.lastScanAt; });
+		var stale = data.barrels.filter(function(b){ return b.lastScanAt && Date.now() - Date.parse(b.lastScanAt) > 3 * 86400000; });
+		return card("Overdue", "Checked out for more than " + data.overdueDays + " days.", outTable(overdue, "Nothing overdue."))
+			+ card("Missing", "Copies that are neither in their barrel, nor on a paper, nor checked out by hand.", missing.length ? barrelTable(missing, true) : '<div class="empty">Nothing missing.</div>')
+			+ (unscanned.length ? card("Not scanned yet", "Walk past these with scanning on (the same switch as shop scanning) to read them.", barrelTable(unscanned)) : "")
+			+ (stale.length ? card("Not scanned in 3+ days", "What these show may be out of date.", barrelTable(stale)) : "");
+	}
+	function vOut(){
+		return card("Checked out", "Every copy out right now, oldest first. Check in by hand if the paper is gone but the scan hasn't seen it yet.",
+			'<div class="toolbar"><button class="btn primary" data-act="checkout">Check out by hand…</button></div>' + outTable(allOpen(), "Nothing is checked out."));
+	}
+	function barrelTable(list, missingCols){
+		return '<div class="scroll"><table><thead><tr><th>Rare</th><th>Status</th><th class="num">In</th><th class="num">Copies</th><th>Renters</th><th>Position</th><th>Last scan</th><th></th></tr></thead><tbody>' +
+			list.map(function(b){
+				var st = { available: "Available", rented: "Rented out", missing: "Missing", unscanned: "Not scanned", empty: "No copies" }[b.status];
+				return "<tr><td>" + icon(b.rareName) + esc(b.rareName) + (b.note ? '<div class="muted" style="font-size:12px">' + esc(b.note) + "</div>" : "") + "</td>" +
+					'<td><span class="pill ' + b.status + '">' + st + "</span>" + (b.missing ? ' <span class="late">' + b.missing + " missing " + ago(b.missingSince) + "</span>" : "") + "</td>" +
+					'<td class="num">' + b.present + '</td><td class="num">' + b.copies + "</td>" +
+					"<td>" + (b.rented.map(function(r){ return '<a href="#" data-person="' + esc(r.person) + '">' + esc(r.person) + "</a>" + (r.overdue ? ' <span class="late">' + ago(r.since) + "</span>" : ' <span class="muted">' + ago(r.since) + "</span>"); }).join(", ") || '<span class="muted">—</span>') +
+					(b.papers && b.papers.length ? '<div class="muted" style="font-size:12px">papers: ' + b.papers.map(esc).join(", ") + "</div>" : "") + "</td>" +
+					'<td class="pos">' + b.x + " " + b.y + " " + b.z + "</td>" +
+					'<td class="muted">' + (b.lastScanAt ? ago(b.lastScanAt) + " ago" + (b.lastScanBy ? " · " + esc(b.lastScanBy) : "") : "never") + "</td>" +
+					'<td><div class="actions">' +
+						(missingCols && b.missing ? '<button class="btn" data-writeoff="' + b.id + '" title="Lower this barrel\'s copies by the missing ones">Write off</button>' : "") +
+						'<button class="btn" data-checkout="' + b.id + '">Check out</button>' +
+						'<button class="btn" data-edit="' + b.id + '">Edit</button>' +
+						'<button class="btn" data-hist="' + b.id + '">History</button>' +
+					"</div></td></tr>";
+			}).join("") + "</tbody></table></div>";
+	}
+	function vBarrels(){
+		var list = data.barrels.filter(function(b){
+			if (!q) return true;
+			var s = q.toLowerCase();
+			return b.rareName.toLowerCase().indexOf(s) >= 0 || (b.x + " " + b.y + " " + b.z).indexOf(s) >= 0 || b.rented.some(function(r){ return r.person.toLowerCase().indexOf(s) >= 0; });
+		});
+		return card("Barrels", data.barrels.length + " registered. Add and remove them in-game with the staff add-on (Setting up explains how).",
+			'<div class="toolbar"><input type="search" id="bq" placeholder="Filter by rare, renter or position…" value="' + esc(q) + '"></div>' +
+			(list.length ? barrelTable(list, true) : '<div class="empty">' + (data.barrels.length ? "No barrels match." : "No barrels registered yet: see Setting up.") + "</div>"));
+	}
+	function vPeople(){
+		var ppl = data.people || [];
+		var html = card("People", "Everyone who has rented from this library. Click a name for their history.",
+			ppl.length ? '<div class="scroll"><table><thead><tr><th>Player</th><th class="num">Out now</th><th class="num">Overdue</th><th class="num">Rentals</th><th class="num">Returned late</th><th class="num">Avg. time</th><th>Last rental</th><th>Most rented</th></tr></thead><tbody>' +
+				ppl.map(function(p){
+					var top = Object.keys(p.rares).sort(function(a, b){ return p.rares[b] - p.rares[a]; }).slice(0, 2).join(", ");
+					return '<tr><td><a href="#" data-person="' + esc(p.person) + '">' + esc(p.person) + "</a></td>" +
+						'<td class="num">' + p.out + '</td><td class="num">' + (p.overdue ? '<span class="late">' + p.overdue + "</span>" : 0) + "</td>" +
+						'<td class="num">' + p.rentals + '</td><td class="num">' + p.lateReturns + '</td><td class="num">' + dur(p.totalMs / p.rentals) + "</td>" +
+						'<td class="muted">' + when(p.lastOutAt) + '</td><td class="muted">' + esc(top) + "</td></tr>";
+				}).join("") + "</tbody></table></div>" : '<div class="empty">Nobody has rented anything yet.</div>');
+		if (data.popular && data.popular.length) {
+			html += card("Most rented", "", '<div class="scroll"><table><thead><tr><th>Rare</th><th class="num">Rentals</th><th class="num">Avg. time out</th></tr></thead><tbody>' +
+				data.popular.slice(0, 15).map(function(r){ return "<tr><td>" + icon(r.name) + esc(r.name) + '</td><td class="num">' + r.rentals + '</td><td class="num">' + dur(r.totalMs / r.rentals) + "</td></tr>"; }).join("") + "</tbody></table></div>");
+		}
+		return html;
+	}
+	var TYPE_LABEL = { out: "Out", "in": "Back", manualOut: "Out (by hand)", manualIn: "Back (by hand)", missing: "Missing", found: "Found", added: "Added", removed: "Removed", edited: "Edited" };
+	function vActivity(){
+		var ev = data.events || [];
+		return card("Activity", "The last " + ev.length + " changes, newest first.", ev.length ? '<div class="scroll"><table><thead><tr><th>When</th><th>What</th><th>Rare</th><th>Who</th><th>By</th><th>Details</th></tr></thead><tbody>' +
+			ev.map(function(e){
+				return '<tr><td class="muted">' + when(e.at) + '</td><td><span class="ev-type ev-' + e.type + '">' + (TYPE_LABEL[e.type] || e.type) + "</span></td>" +
+					"<td>" + (e.rareName ? icon(e.rareName) + esc(e.rareName) : "") + "</td>" +
+					"<td>" + (e.person ? '<a href="#" data-person="' + esc(e.person) + '">' + esc(e.person) + "</a>" : "") + '</td><td class="muted">' + esc(e.by || "") + '</td><td class="muted">' + esc(e.detail || "") + "</td></tr>";
+			}).join("") + "</tbody></table></div>" : '<div class="empty">Nothing has happened yet.</div>');
+	}
+	function vSetup(){
+		return card("Setting up", "", '<div class="howto">' +
+			"<p><b>1. Get the add-on.</b> Put the SCTP Library Staff add-on in your mods folder next to SCTP 3.2 or newer (Fabric 26.2 or 26.3). It only works for Minecraft names linked to an sctp.nl account with this permission (" + esc(session.username) + (session.mcUsername ? ", linked to " + esc(session.mcUsername) : "") + ").</p>" +
+			"<p><b>2. Register the barrels.</b> On " + (world === "firefly" ? "Firefly, go to /pw RentARare" : "Honeybee, go to /pw tool_library") + ", press X and open the <b>Manage " + (world === "firefly" ? "RentARare" : "Tool Library") + "</b> tab. Look at a barrel and click <b>Add the barrel I'm looking at</b>, or <b>Add every barrel nearby</b>: each barrel's rare is read from the sign above it (a sign up to 3 blocks up, so both barrels of a stack get it).</p>" +
+			"<p><b>3. Walk past.</b> With scanning on (the same switch as shop scanning), the add-on reads every registered barrel within reach and updates this page: the rare inside = available, every renamed paper = one copy rented by that name.</p>" +
+			"<p><b>Copies</b> grow by themselves when a scan finds more. If a copy is gone for good, <b>Write off</b> lowers the count. Rename a barrel's rare with <b>Edit</b> if its sign is spelled differently from the rare.</p></div>");
+	}
+	function card(title, sub, body){
+		return '<section class="card"><div class="card-head"><div><h2>' + esc(title) + "</h2>" + (sub ? "<p>" + esc(sub) + "</p>" : "") + "</div></div>" + body + "</section>";
+	}
+
+	// ---- dialogs ----
+	var dlg = document.getElementById("dlg"), form = document.getElementById("dlgForm"), onSubmit = null;
+	function openDialog(html, submit){
+		form.innerHTML = html + '<div class="err-text" id="dlgErr"></div><div class="row"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok" id="dlgOk">Save</button></div>';
+		onSubmit = submit; dlg.showModal();
+		var first = form.querySelector("input,select,textarea"); if (first) first.focus();
+	}
+	form.addEventListener("submit", function(e){
+		if (e.submitter && e.submitter.value === "cancel") return;
+		e.preventDefault();
+		var ok = document.getElementById("dlgOk"); ok.disabled = true;
+		Promise.resolve(onSubmit(new FormData(form))).then(function(){ dlg.close(); return refresh(); }).catch(function(err){
+			document.getElementById("dlgErr").textContent = err.message;
+		}).then(function(){ ok.disabled = false; });
+	});
+	function barrelById(id){ return data.barrels.filter(function(b){ return b.id === id; })[0]; }
+	function checkoutDialog(barrelId){
+		var opts = data.barrels.map(function(b){ return '<option value="' + b.id + '"' + (b.id === barrelId ? " selected" : "") + ">" + esc(b.rareName) + " — " + b.x + " " + b.y + " " + b.z + " (" + b.present + "/" + b.copies + " in)</option>"; }).join("");
+		openDialog('<h3>Check a copy out by hand</h3><label>Barrel<select name="barrelId">' + opts + '</select></label><label>Who has it (Minecraft name)<input type="text" name="person" required maxlength="40" autocomplete="off"></label><label>Note (optional)<input type="text" name="note" maxlength="200"></label>',
+			function(fd){ return api("/library/staff/checkout", { barrelId: fd.get("barrelId"), person: fd.get("person"), note: fd.get("note") }).then(function(){ toast("Checked out."); }); });
+	}
+	function editDialog(id){
+		var b = barrelById(id); if (!b) return;
+		openDialog("<h3>Edit barrel</h3><p class=\"pos\" style=\"margin:0\">" + b.x + " " + b.y + " " + b.z + (b.signText ? " · sign: " + esc(b.signText) : "") + "</p>" +
+			'<label>Rare<input type="text" name="rareName" required maxlength="80" value="' + esc(b.rareName) + '" list="rareNames"></label>' +
+			'<label>Copies that belong in this barrel<input type="number" name="copies" min="0" max="64" value="' + b.copies + '"></label>' +
+			'<label>Staff note<textarea name="note" maxlength="300">' + esc(b.note || "") + "</textarea></label>" +
+			'<datalist id="rareNames">' + Object.keys(rareIndex).slice(0, 4000).map(function(k){ return '<option value="' + esc(rareIndex[k].name) + '">'; }).join("") + "</datalist>" +
+			'<div><button type="button" class="btn danger" id="rmBarrel">Remove this barrel…</button></div>',
+			function(fd){ return api("/library/staff/barrels/update", { id: id, rareName: fd.get("rareName"), copies: fd.get("copies"), note: fd.get("note") }).then(function(){ toast("Saved."); }); });
+		document.getElementById("rmBarrel").onclick = function(){
+			if (!confirm("Remove the " + b.rareName + " barrel at " + b.x + " " + b.y + " " + b.z + "? Its rentals stay in the history; anything still checked out from it is closed.")) return;
+			api("/library/staff/barrels/remove", { id: id }).then(function(){ dlg.close(); toast("Removed."); refresh(); }).catch(function(e){ document.getElementById("dlgErr").textContent = e.message; });
+		};
+	}
+	function historyDialog(params, title){
+		openDialog("<h3>" + esc(title) + '</h3><div id="histBody" class="muted">Loading…</div>', function(){ return null; });
+		document.getElementById("dlgOk").hidden = true;
+		api("/library/staff/history?world=" + world + "&" + params).then(function(d){
+			var rows = d.rentals || [];
+			document.getElementById("histBody").innerHTML = rows.length ? '<div class="scroll" style="max-height:60vh"><table><thead><tr><th>Rare / who</th><th>Out</th><th>Back</th><th>Time</th></tr></thead><tbody>' + rows.map(function(r){
+				var ms = (r.inAt ? Date.parse(r.inAt) : Date.now()) - Date.parse(r.outAt);
+				return "<tr><td>" + icon(r.rareName) + esc(r.rareName) + '<div class="muted" style="font-size:12px">' + esc(r.person) + (r.source === "manual" ? " · by hand" : "") + "</div></td><td class=\"muted\">" + when(r.outAt) + "</td><td>" + (r.inAt ? '<span class="muted">' + when(r.inAt) + "</span>" : '<span class="pill rented">out</span>') + "</td><td>" + (ms > data.overdueDays * 86400000 ? '<span class="late">' + dur(ms) + "</span>" : dur(ms)) + "</td></tr>";
+			}).join("") + "</tbody></table></div>" : "No rentals yet.";
+		}).catch(function(e){ document.getElementById("histBody").textContent = e.message; });
+	}
+
+	document.getElementById("view").addEventListener("click", function(e){
+		var t = e.target.closest("[data-checkin],[data-checkout],[data-edit],[data-hist],[data-person],[data-writeoff],[data-act]");
+		if (!t) return;
+		e.preventDefault();
+		if (t.dataset.checkin) {
+			t.disabled = true;
+			api("/library/staff/checkin", { rentalId: t.dataset.checkin }).then(function(){ toast("Checked in."); return refresh(); }).catch(function(err){ toast(err.message, true); t.disabled = false; });
+		} else if (t.dataset.checkout) checkoutDialog(t.dataset.checkout);
+		else if (t.dataset.act === "checkout") checkoutDialog(null);
+		else if (t.dataset.edit) editDialog(t.dataset.edit);
+		else if (t.dataset.hist) { var b = barrelById(t.dataset.hist); historyDialog("barrelId=" + encodeURIComponent(t.dataset.hist), "History: " + (b ? b.rareName : "barrel")); }
+		else if (t.dataset.person) historyDialog("person=" + encodeURIComponent(t.dataset.person), "History: " + t.dataset.person);
+		else if (t.dataset.writeoff) {
+			var wb = barrelById(t.dataset.writeoff);
+			if (!wb || !confirm("Write off " + wb.missing + " missing " + wb.rareName + "? Its copies go from " + wb.copies + " to " + Math.max(0, wb.copies - wb.missing) + ".")) return;
+			api("/library/staff/write-off", { barrelId: wb.id }).then(function(){ toast("Written off."); return refresh(); }).catch(function(err){ toast(err.message, true); });
+		}
+	});
+	document.getElementById("view").addEventListener("input", function(e){
+		if (e.target.id === "bq") { q = e.target.value; var pos = e.target.selectionStart; render(); var el = document.getElementById("bq"); el.focus(); el.setSelectionRange(pos, pos); }
+	});
+	document.getElementById("views").addEventListener("click", function(e){ var b = e.target.closest("button"); if (b) { view = b.dataset.view; render(); } });
+	document.getElementById("worlds").addEventListener("click", function(e){
+		var b = e.target.closest("button"); if (!b || b.dataset.world === world) return;
+		world = b.dataset.world;
+		document.querySelectorAll("#worlds button").forEach(function(x){ x.setAttribute("aria-pressed", x.dataset.world === world ? "true" : "false"); });
+		load();
+	});
+	document.getElementById("refresh").addEventListener("click", function(){ load().then(function(){ toast("Up to date."); }); });
+
+	fetch("/data/rare-items.json").then(function(r){ return r.json(); }).then(function(list){
+		list.forEach(function(r){ if (!rareIndex[alpha(r.name)]) rareIndex[alpha(r.name)] = r; });
+		if (data) render();
+	}).catch(function(){});
+
+	var h = (location.hash || "").replace("#", "");
+	if (h === "honeybee" || h === "firefly") { world = h; document.querySelectorAll("#worlds button").forEach(function(x){ x.setAttribute("aria-pressed", x.dataset.world === world ? "true" : "false"); }); }
+	if (gate()) load();
+	// signing in or out with the account widget
+	window.addEventListener("storage", function(e){ if (e.key === "sctp_session" && gate()) load(); });
+	var lastTok = session && session.token;
+	setInterval(function(){
+		var s = readSession(), tok = s && s.token;
+		if (tok !== lastTok) { lastTok = tok; if (gate()) load(); }
+	}, 1500);
+	setInterval(function(){ if (!document.hidden && session && !document.getElementById("staff").hidden && !dlg.open) refresh().catch(function(){}); }, 60000);
+})();
+</script>
+<script src="/affiliation.js" defer></script>
+</body>
+</html>

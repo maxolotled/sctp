@@ -36,11 +36,15 @@ public abstract class InteractionMixin {
 	private void shoplogger$onUseItemOn(LocalPlayer player, InteractionHand hand, BlockHitResult hit, CallbackInfoReturnable<InteractionResult> cir) {
 		// the storage scanner's own silent click isn't yours
 		if (com.snailtools.shoplogger.storage.StorageScanner.isSelfInteracting()) return;
+		// an add-on's own silent click (SilentScreenCoordinator.runSelf) isn't yours either
+		if (com.snailtools.shoplogger.SilentScreenCoordinator.isSelfInteracting()) return;
 		var level = player.level();
 		var pos = hit.getBlockPos();
 		// My storage: an indexed container (or your ender chest) you opened yourself
 		if (!ShopAutoScanner.getInstance().isSelfInteracting()) {
 			com.snailtools.shoplogger.storage.StorageTracker.onUse(pos);
+			// RentARare / Tool Library: opening a lit-up barrel turns the highlight off
+			com.snailtools.shoplogger.library.LibraryHighlight.onUse(pos);
 			// the Golden Shell: a chest by your gold beam
 			com.snailtools.shoplogger.hunt.HuntClient.onUse(net.minecraft.client.Minecraft.getInstance(), pos);
 		}

@@ -344,7 +344,7 @@
 			});
 			var takedownBtn = card.querySelector('[data-act="takedown"]');
 			if(takedownBtn) takedownBtn.addEventListener("click", function(){
-				if(!confirm("Request a permanent takedown of this mapart?\n\nIf a head admin approves it, the piece is deleted from SCTP and can never be uploaded again (no scan and no upload of the same picture). Until then it stays up.")) return;
+				if(!confirm("Request a permanent takedown of this mapart?\n\nIf a head admin approves it, the piece is deleted from SCTP and can never be added again. Until then it stays up.")) return;
 				var reason = prompt("Optional: why do you want it removed? (helps the admin decide)", "");
 				if(reason === null) return;
 				authFetch("/mapart/takedown", { method: "POST", body: JSON.stringify({ id: id, reason: reason }) }).then(function(res){

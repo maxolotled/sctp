@@ -148,7 +148,7 @@
 <div class="wrap hero">
 	<p class="kicker">Onboarding &middot; Mod</p>
 	<h2>Install it once, forget it's running</h2>
-	<p>The SCTP mod is the Fabric/NeoForge mod that makes the Trading Post possible: it quietly scans every shop chest you walk past and uploads what it finds, so the website always has fresh listings. This page covers installing it and every feature it adds in-game &mdash; the automatic scanning, the watchlist, the built-in mapart scanner, and the settings that make it stay out of your way.</p>
+	<p>The SCTP mod is the Fabric/NeoForge mod that makes the Trading Post possible: it quietly scans every shop chest you walk past and uploads what it finds, so the website always has fresh listings. This page covers installing it and every feature it adds in-game &mdash; the automatic scanning, the watchlist, the RentARare and Tool Library tab, and the settings that make it stay out of your way.</p>
 	<div class="hero-actions">
 		<a class="cf-btn mr-btn store-lg" href="https://modrinth.com/mod/sctp" target="_blank" rel="noopener">
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.252.004a11.78 11.768 0 0 0-8.92 3.73 11 10.999 0 0 0-2.17 3.11 11.37 11.359 0 0 0-1.16 5.169c0 1.42.17 2.5.6 3.77.24.759.77 1.899 1.17 2.529a12.3 12.298 0 0 0 8.85 5.639c.44.05 2.54.07 2.76.02.2-.04.22.1-.26-1.7l-.36-1.37-1.01-.06a8.5 8.489 0 0 1-5.18-1.8 5.34 5.34 0 0 1-1.3-1.26c0-.05.34-.28.74-.5a37.572 37.545 0 0 1 2.88-1.629c.03 0 .5.45 1.06.98l1 .97 2.07-.43 2.06-.43 1.47-1.47c.8-.8 1.48-1.5 1.48-1.52 0-.09-.42-1.63-.46-1.7-.04-.06-.2-.03-1.02.18-.53.13-1.2.3-1.45.4l-.48.15-.53.53-.53.53-.93.1-.93.07-.52-.5a2.7 2.7 0 0 1-.96-1.7l-.13-.6.43-.57c.68-.9.68-.9 1.46-1.1.4-.1.65-.2.83-.33.13-.099.65-.579 1.14-1.069l.9-.9-.7-.7-.7-.7-1.95.54c-1.07.3-1.96.53-1.97.53-.03 0-2.23 2.48-2.63 2.97l-.29.35.28 1.03c.16.56.3 1.16.31 1.34l.03.3-.34.23c-.37.23-2.22 1.3-2.84 1.63-.36.2-.37.2-.44.1-.08-.1-.23-.6-.32-1.03-.18-.86-.17-2.75.02-3.73a8.84 8.839 0 0 1 7.9-6.93c.43-.03.77-.08.78-.1.06-.17.5-2.999.47-3.039-.01-.02-.1-.02-.2-.03Zm3.68.67c-.2 0-.3.1-.37.38-.06.23-.46 2.42-.46 2.52 0 .04.1.11.22.16a8.51 8.499 0 0 1 2.99 2 8.38 8.379 0 0 1 2.16 3.449 6.9 6.9 0 0 1 .4 2.8c0 1.07 0 1.27-.1 1.73a9.37 9.369 0 0 1-1.76 3.769c-.32.4-.98 1.06-1.37 1.38-.38.32-1.54 1.1-1.7 1.14-.1.03-.1.06-.07.26.03.18.64 2.56.7 2.78l.06.06a12.07 12.058 0 0 0 7.27-9.4c.13-.77.13-2.58 0-3.4a11.96 11.948 0 0 0-5.73-8.578c-.7-.42-2.05-1.06-2.25-1.06Z"/></svg>
@@ -177,7 +177,7 @@
 		<a href="#notepad"><span class="toc-num">09</span>Notepad (3.0)</a>
 		<a href="#shop-tools"><span class="toc-num">10</span>Shop tools</a>
 		<a href="#extras"><span class="toc-num">11</span>Handy extras</a>
-		<a href="#mapart-scanner"><span class="toc-num">12</span>Mapart scanner</a>
+		<a href="#library"><span class="toc-num">12</span>RentARare &amp; Tool Library</a>
 		<a href="#reporting"><span class="toc-num">13</span>Reporting &amp; ignoring</a>
 		<a href="#preview"><span class="toc-num">14</span>/preview</a>
 		<a href="#troubleshoot"><span class="toc-num">15</span>Troubleshooting</a>
@@ -280,7 +280,7 @@
 				</div>
 				<div class="notes">
 					<ul>
-						<li>A bar along the top of every screen has Back and an icon tab for each section: Listings, Items, Rares, Rare-dle, Watchlist, My storage, Notepad, Marketplace, Mapart and Settings.</li>
+						<li>A bar along the top of every screen has Back and an icon tab for each section: Listings, Items, Rares, Rare-dle, Watchlist, My storage, Notepad, RentARare (Firefly) or Tool Library (Honeybee), and Settings.</li>
 						<li><b>Item pages</b> have tabs for the listings, the price history and (for rares) the details, plus <b>+ Add to watchlist</b>. Hold <span class="kbd">X</span> and press <span class="kbd">I</span> to open the page for the item in your hand, or for the item under your mouse in an inventory or chest.</li>
 						<li>Filters open a pick list with a search box, and your filters and sort are remembered. Sorting starts on <b>Auto</b>: newest first, or cheapest first once you type a search.</li>
 						<li>The <b>Rares</b> library sorts by newest added, can be narrowed down by release month, and also finds rares by the item they're made from (search &ldquo;elytra&rdquo;). Items you watch show a small spyglass.</li>
@@ -349,10 +349,11 @@
 					<ul>
 						<li>Each container is read the first time you're close enough to open it. After that it updates whenever you open it yourself. Shulker boxes and bundles inside your chests and your <b>ender chest</b> count too. <b>Find 5 unread</b> lights up the nearest containers still waiting for their first read.</li>
 						<li>Containers holding what you're looking for get a white glow through walls (or a beacon beam), and the line above your hotbar shows the nearest one's coordinates. Opening one turns off just that one and outlines the slots holding the item. Press <span class="kbd">X</span> to stop.</li>
+						<li>Building from a <b>Litematica</b> schematic? Take its material list onto your notepad, then press <b>Light up Litematica list</b> in My storage: containers that have all that&rsquo;s still needed of what they hold glow green, the ones with only part of it yellow. <span class="new-pill">NEW in 3.2</span></li>
 						<li>Sort by most, fewest, A to Z or recently changed, and narrow it down: only rares, only vanilla items, a rare category or type, or a creative menu group. Put a mark (★ ◆ ♥ ● ▲ ■) on anything and show just that mark later.</li>
 						<li>Under <b>Containers</b>: see what's in each one and what changed lately, <b>name</b> it and give it an icon (&ldquo;Wool&rdquo;, &ldquo;Tina's stuff&rdquo;), or tick several to light them up, give them one icon or remove them at once.</li>
 						<li>Items you already own get a chest icon in search and on shop listings, and a banner on their item page.</li>
-						<li>Holograms can show the main item, the container's name, its name with the item count, whether a container is in My storage yet (handy while adding them), or nothing. Pick in <b>Settings &rsaquo; My storage</b>.</li>
+						<li>Holograms can show the main item, the container's name, its name with the item count, whether a container is in My storage yet (handy while adding them), or nothing. Pick in <b>Settings &rsaquo; My storage</b>. On a side with an item frame, the hologram sits in front of the frame.</li>
 						<li>Break a container and it leaves My storage after 10 seconds (the chat says so). Put it back in time and it stays.</li>
 						<li>Everything is kept on your own computer; nothing about your storage is uploaded.</li>
 					</ul>
@@ -415,21 +416,21 @@
 		</section>
 
 
-		<section class="step" id="mapart-scanner">
-			<div class="step-head"><div class="step-num">12</div><h3>Mapart scanner<span class="new-pill">NEW in 2.0</span></h3></div>
-			<p class="step-lede">Built right into the mod: walk near a wall of item-frame mapart and it finds it, stitches the individual maps back into one full picture, and uploads it to the mapart catalog — no separate tool, no chat spam.</p>
+		<section class="step" id="library">
+			<div class="step-head"><div class="step-num">12</div><h3>RentARare &amp; Tool Library<span class="new-pill">NEW in 3.2</span></h3></div>
+			<p class="step-lede">On Firefly the X-menu has a <b>RentARare</b> tab, on Honeybee a <b>Tool Library</b> tab: every rare you can borrow there, whether a copy is in right now, and who has the others.</p>
 			<div class="step-body">
 				<div class="diagram">
 					<span class="diagram-tag">Illustration — not a real screenshot</span>
-					<div class="diagram-row"><div class="diagram-icon">🖼️</div><div><b>Mapart Scanner</b><span>Tile on the X-menu dashboard &middot; off by default, switch it on there</span></div></div>
-					<div class="diagram-row"><div class="diagram-icon">🧩</div><div><b>Auto-stitching</b><span>Merges neighbouring maps into one full piece</span></div></div>
-					<div class="diagram-row"><div class="diagram-icon">⬆️</div><div><b>Found thumbnails + status</b><span>See what it caught, with "Re-send nearby" to retry</span></div></div>
+					<div class="diagram-row"><div class="diagram-icon">📚</div><div><b>Catalog</b><span>Every rare in the library, available or not, with who rented it and for how long</span></div></div>
+					<div class="diagram-row"><div class="diagram-icon">🗺️</div><div><b>Map</b><span>A square per barrel: green with the rare in it when it's in, red when it isn't</span></div></div>
+					<div class="diagram-row"><div class="diagram-icon">✨</div><div><b>Find the barrel</b><span>Click a rare or a square and its barrel lights up in the world</span></div></div>
 				</div>
 				<div class="notes">
 					<ul>
-						<li>Everything heavy — stitching, encoding the image, uploading — runs on a low-priority background thread. The game thread only reads frames and hashes their pixels, so it never freezes your game.</li>
-						<li>Nothing gets printed to chat, and there's no separate <code>/mapartworld</code> command — the mod already knows which world you're in from its own detection, and only scans once that's confirmed.</li>
-						<li>It's off until you switch it on, on its page in the X-menu.</li>
+						<li>The same information is on the website at <a href="/library/">sctp.nl/library</a>.</li>
+						<li>Library staff keep it up to date: their mod reads the barrels whenever they walk past.</li>
+						<li>A rare that's been out for more than 3 days shows as overdue.</li>
 					</ul>
 				</div>
 			</div>

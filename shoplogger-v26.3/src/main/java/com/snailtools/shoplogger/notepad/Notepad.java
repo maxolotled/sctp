@@ -52,6 +52,7 @@ public final class Notepad {
 		public String name, base;
 		public int need, got;
 		public boolean done;           // ticked off by hand
+		public boolean litematica;     // came from Litematica's material list (My storage › Light up Litematica list)
 		transient int lastSeen = -1;   // how many were in your inventory at the last check, -1 = not checked yet
 		// this session: the shop TP took you to, and what you've bought at each shop since (taken off their stock in the plan)
 		transient String tpSeller;
@@ -137,15 +138,15 @@ public final class Notepad {
 	public static List<Need> shopping() { return data().shopping; }
 	public static List<Note> notes() { return data().notes; }
 
-	/** Adds something to buy; the same item already on the list gets the amount added instead. */
-	public static void add(String name, String base, int amount) {
-		if (name == null || name.isBlank() || amount <= 0) return;
+	/** Adds something to buy; the same item already on the list gets the amount added instead. Returns its line (null when nothing was added). */
+	public static Need add(String name, String base, int amount) {
+		if (name == null || name.isBlank() || amount <= 0) return null;
 		for (Need n : shopping()) {
 			if (same(n, name, base)) {
 				n.need += amount;
 				n.done = false;
 				changed();
-				return;
+				return n;
 			}
 		}
 		Need n = new Need();
@@ -154,6 +155,19 @@ public final class Notepad {
 		n.need = amount;
 		shopping().add(n);
 		changed();
+		return n;
+	}
+
+	/** The lines taken from Litematica's material list that still need something. */
+	public static List<Need> litematicaLeft() {
+		List<Need> out = new ArrayList<>();
+		for (Need n : shopping()) if (n.litematica && !n.complete()) out.add(n);
+		return out;
+	}
+
+	public static boolean hasLitematica() {
+		for (Need n : shopping()) if (n.litematica && !n.complete()) return true;
+		return false;
 	}
 
 	private static boolean same(Need n, String name, String base) {
@@ -593,7 +607,8 @@ public final class Notepad {
 				long amount = number(e, "getCountMissing");
 				if (amount < 0) amount = number(e, "getCountTotal");
 				if (stack == null || stack.isEmpty() || amount <= 0) continue;
-				add(ShopEntryFactory.displayNameFor(stack), BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), (int) Math.min(Integer.MAX_VALUE, amount));
+				Need line = add(ShopEntryFactory.displayNameFor(stack), BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), (int) Math.min(Integer.MAX_VALUE, amount));
+				if (line != null) { line.litematica = true; changed(); }
 				added++;
 			}
 			return added == 0 ? "Litematica's material list has nothing missing." : "Added " + added + " item" + (added == 1 ? "" : "s") + " from Litematica's material list.";

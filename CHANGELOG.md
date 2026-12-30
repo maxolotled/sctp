@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.2 (mod 3.2)
+
+### Mod
+- **RentARare and the Tool Library:** a new tab in the menu (X). On Firefly it shows RentARare, on Honeybee the Tool Library. It lists every rare you can borrow, whether a copy is in, who has the others and for how long, plus a map of the barrels. Click a rare or a square on the map and its barrel lights up in the world, with its coordinates above your hotbar.
+- **My storage › Light up Litematica list:** took a material list from Litematica onto your notepad? A new button in My storage lights up every container holding something still on that list. Green means it has everything that's still needed of what it holds, and yellow means only part. Inside, the slots with list items are outlined. The button only shows while the notepad has Litematica lines left to get.
+- **Holograms and item frames:** on a side of a container with an item frame on it, the storage hologram now sits in front of the frame instead of behind it.
+- **Mapart scanner removed:** the mod no longer picks up maps in item frames. The mapart catalog on the website stays as it is.
+- **Marketplace tile removed** from the menu.
+
+### Website
+- **Rare library** at [sctp.nl/library](https://sctp.nl/library/): RentARare (Firefly) and the Tool Library (Honeybee). It shows every rare, whether it's in, who's borrowing it and for how long, and a map of the barrels. Hover a square for details.
+
 ## 3.1 (mod 3.1)
 
 The Snailcraft admins required us to remove live shop prices, the watchlist's join notifications and the marketplace. This wasn't our decision: read [our statement](https://sctp.nl/statement) for what happened. Older mod versions keep working as they are.

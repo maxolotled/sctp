@@ -12,6 +12,7 @@
 		{ href: "/items/", label: "Items" },
 		{ href: "/marketplace/", label: "Marketplace" },
 		{ href: "/mapart/", label: "Mapart" },
+		{ href: "/library/", label: "Library" },
 		{ href: "/rare-dle/", label: "Rare-dle", cta: true }
 	];
 	var MORE = [

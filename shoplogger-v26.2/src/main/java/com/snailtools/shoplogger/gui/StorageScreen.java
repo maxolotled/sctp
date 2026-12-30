@@ -78,7 +78,11 @@ public class StorageScreen extends UiScreen {
 		int cy = y + 24, cx = x;
 		int waiting = waitingHere();
 		int findW = waiting > 0 ? font.width("Find " + FIND_UNREAD + " unread") + 16 : 0;
-		int room = w - (findW > 0 ? findW + 6 : 0);
+		boolean lite = com.snailtools.shoplogger.notepad.Notepad.hasLitematica();
+		String liteLabel = "Light up Litematica list";
+		if (lite && w - (findW > 0 ? findW + 6 : 0) - (font.width(liteLabel) + 22) < 3 * 90 + 12) liteLabel = "Litematica";
+		int liteW = lite ? font.width(liteLabel) + 16 : 0;
+		int room = w - (findW > 0 ? findW + 6 : 0) - (liteW > 0 ? liteW + 6 : 0);
 		if (byContainer) {
 			addRenderableWidget(new UiChip<>(cx, cy, Math.min(170, room), 18, "Sort", BOX_SORTS, boxSort, v -> v, v -> { boxSort = v; refresh(); }));
 		} else {
@@ -94,6 +98,11 @@ public class StorageScreen extends UiScreen {
 		if (waiting > 0) {
 			addRenderableWidget(new UiButton(x + w - findW, cy, findW, 18, "Find " + FIND_UNREAD + " unread", UiButton.Style.GHOST,
 					() -> StorageHighlight.showNearestWaiting(FIND_UNREAD)));
+		}
+		if (lite) {
+			// only while the notepad has lines from Litematica's material list that still need something
+			addRenderableWidget(new UiButton(x + w - (findW > 0 ? findW + 6 : 0) - liteW, cy, liteW, 18, liteLabel, UiButton.Style.PRIMARY,
+					StorageHighlight::showLitematica).tooltip("Lights up every container holding something still on your notepad's Litematica list: green when it has all that's still needed of it, yellow when it only has part."));
 		}
 
 		listX = x - 6;

@@ -548,7 +548,7 @@
 		<section data-perm="__headAdminOnly__">
 		<details class="section-toggle" id="mapartSection">
 		<summary>Mapart <span class="count-badge" id="mapartCountBadge"></span></summary>
-		<div class="meta" style="margin-bottom:8px;">Every scanned mapart. Edit anything, assign it to an account (or clear the claim), or delete it &mdash; deleting also stops scans from re-adding it.</div>
+		<div class="meta" style="margin-bottom:8px;">Every mapart in the catalog. Edit anything, assign it to an account (or clear the claim), or delete it &mdash; a deleted piece can't be added again.</div>
 		<div class="card">
 			<button id="mapartRederiveBtn" type="button" style="margin-bottom:8px;">Re-run artist detection</button>
 			<span class="meta" id="mapartRederiveStatus" style="margin-left:8px;"></span>
@@ -605,7 +605,7 @@
 
 	var API_BASE = "https://snailcraft-trading-post.snailcraft-trading-post.workers.dev";
 	var EDITABLE_FIELDS = ["itemName","baseItem","price","priceLabel","stackSize","amount","stacksInStock","currency","seller","world","position"];
-	var ALL_PERMS = ["reports","sharedShopRequests","manualListings","blockedSellers","marketplaceListings","updateNotice","suggestions","bugReports","playerReports","manageMapart","manageForms","auctions","siteNotice","secretSanta","shortLinks","hunt","maintenance"];
+	var ALL_PERMS = ["reports","sharedShopRequests","manualListings","blockedSellers","marketplaceListings","updateNotice","suggestions","bugReports","playerReports","manageMapart","manageForms","auctions","siteNotice","secretSanta","shortLinks","hunt","maintenance","rareLibrary"];
 	var PERM_LABELS = {
 		reports: "Reports", sharedShopRequests: "Shared-shop requests",
 		manualListings: "Manual listings", blockedSellers: "Blocked sellers",
@@ -619,6 +619,7 @@
 		secretSanta: "Secret Santa (sign-ups, pairs, gift status) — see /secret-santa/admin/",
 		hunt: "The Golden Shell treasure hunt (on/off switch, answers, hunters) — see /hunt/admin/",
 		maintenance: "Maintenance mode (switch the whole website off for everyone without an admin permission)",
+		rareLibrary: "RentARare / Tool Library staff (the library staff add-on, check-outs and barrels) — see /library/admin/",
 	};
 	var PLAYER_REPORT_REASON_LABELS = {
 		scamming: "Scamming", inappropriate_content: "Inappropriate shop content",
@@ -1394,7 +1395,7 @@
 
 		document.querySelectorAll(".report-approve").forEach(function(b){
 			b.addEventListener("click", function(){
-				if(b.getAttribute("data-mapart") === "1" && !confirm("Delete this mapart for good? Rescans won't bring it back.")) return;
+				if(b.getAttribute("data-mapart") === "1" && !confirm("Delete this mapart for good? It can't be added again.")) return;
 				resolveReport(b.getAttribute("data-id"), "approve");
 			});
 		});
@@ -1947,7 +1948,7 @@
 			if(!q) return true;
 			return (m.title || "").toLowerCase().indexOf(q) !== -1 || (m.artist || "").toLowerCase().indexOf(q) !== -1 || (m.claimedByUsername || "").toLowerCase().indexOf(q) !== -1;
 		});
-		if(!rows.length){ el.innerHTML = '<div class="empty">' + (adminMapart.length ? 'No mapart matches that filter.' : 'No mapart scanned yet.') + '</div>'; return; }
+		if(!rows.length){ el.innerHTML = '<div class="empty">' + (adminMapart.length ? 'No mapart matches that filter.' : 'No mapart yet.') + '</div>'; return; }
 		el.innerHTML = rows.slice(0, 40).map(function(m){
 			var f = 'style="width:100%;margin:2px 0 8px;background:var(--panel-alt);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px;font-size:13px;"';
 			return '<div class="card mapart-admin-card" data-id="' + esc(m.id) + '" style="display:flex;gap:14px;flex-wrap:wrap;">' +
@@ -2114,7 +2115,7 @@
 				await api("/admin/mapart/assign", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ id:id, username:"" }) });
 				await refreshMapartAdmin();
 			} else if(t.classList.contains("mp-delete")){
-				if(!confirm("Delete this mapart? Scans won't re-add it.")) return;
+				if(!confirm("Delete this mapart? It can't be added again.")) return;
 				await api("/admin/mapart/delete", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ id:id }) });
 				await refreshMapartAdmin();
 			}

@@ -130,6 +130,11 @@ public final class WebDataClient {
 		return getJson(API_BASE + "/rare-items", RareRentals.class);
 	}
 
+	/** RentARare (world "firefly") or the Tool Library ("honeybee"). */
+	public static CompletableFuture<LibraryData> fetchLibrary(String world) {
+		return getJson(API_BASE + "/library?world=" + URLEncoder.encode(world, StandardCharsets.UTF_8), LibraryData.class);
+	}
+
 	public static CompletableFuture<List<MarketplaceListing>> fetchMarketplaceListings() {
 		return getJson(API_BASE + "/marketplace/listings", new TypeToken<List<MarketplaceListing>>() {}.getType());
 	}

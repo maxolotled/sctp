@@ -12,7 +12,6 @@ import com.snailtools.shoplogger.gui.ui.UiButton;
 import com.snailtools.shoplogger.gui.ui.UiField;
 import com.snailtools.shoplogger.gui.ui.UiLinks;
 import com.snailtools.shoplogger.gui.ui.UiScreen;
-import com.snailtools.shoplogger.mapart.MapartScanner;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.KeyEvent;
@@ -64,19 +63,32 @@ public class HomeScreen extends UiScreen {
 
 		// section tiles (the same ones as the top bar, minus Home)
 		Section[] tiles = Section.nav().stream().filter(s -> s != Section.HOME).toArray(Section[]::new);
+		java.util.List<com.snailtools.shoplogger.api.AddonTabs.Tab> addons = com.snailtools.shoplogger.api.AddonTabs.visible();
+		int count = tiles.length + addons.size();
 		int cols = w >= 520 ? 4 : w >= 330 ? 3 : 2;
-		int rows = (tiles.length + cols - 1) / cols;
+		int rows = (count + cols - 1) / cols;
 		int footerH = 24;
 		int gap = 6;
 		int areaH = height - 8 - footerH - y;
 		int tileH = Math.max(22, Math.min(46, (areaH - (rows - 1) * gap) / rows));
 		int tileW = (w - (cols - 1) * gap) / cols;
-		for (int i = 0; i < tiles.length; i++) {
-			Section s = tiles[i];
+		int i = 0;
+		for (Section s : tiles) {
+			if (s == Section.SETTINGS) {
+				// add-on tabs (AddonTabs) go just before Settings, like in the top bar
+				for (com.snailtools.shoplogger.api.AddonTabs.Tab t : addons) {
+					int tx = x + (i % cols) * (tileW + gap);
+					int ty = y + (i / cols) * (tileH + gap);
+					addRenderableWidget(new Tile(tx, ty, tileW, tileH, t.icon().get(), t.labelText(), t.descriptionText(), t::badgeText, t::badgeText, () -> Theme.ACCENT,
+							() -> minecraft.setScreenAndShow(t.open(this))));
+					i++;
+				}
+			}
 			int tx = x + (i % cols) * (tileW + gap);
 			int ty = y + (i / cols) * (tileH + gap);
-			addRenderableWidget(new Tile(tx, ty, tileW, tileH, s.icon(), s.label, blurb(s), () -> badge(s), () -> shortBadge(s), () -> badgeColor(s),
+			addRenderableWidget(new Tile(tx, ty, tileW, tileH, s.icon(), s.label(), blurb(s), () -> badge(s), () -> shortBadge(s), () -> badgeColor(s),
 					() -> minecraft.setScreenAndShow(s.open(this))));
+			i++;
 		}
 
 		// footer
@@ -103,13 +115,12 @@ public class HomeScreen extends UiScreen {
 			case RARES -> "Every rare, with its details";
 			case RAREDLE -> "Guess today's secret rare";
 			case WATCHLIST -> "Get pinged when items show up";
-			case MARKET -> "Buy & sell posts from the site";
-			case MAPART -> "Mapart near you & uploads";
+			case LIBRARY -> com.snailtools.shoplogger.gui.LibraryScreen.blurb();
 			case AUCTIONS -> "Your auctions: lots & payouts";
 			case SETTINGS -> "Scanning, alerts & more";
 			case HUNT -> "The Shellkeeper's ledger";
 			case NOTEPAD -> "Shopping list that ticks itself off, and notes";
-			default -> s.description;
+			default -> s.description();
 		};
 	}
 
@@ -124,7 +135,6 @@ public class HomeScreen extends UiScreen {
 				for (com.snailtools.shoplogger.notepad.Notepad.Need need : com.snailtools.shoplogger.notepad.Notepad.shopping()) if (!need.complete()) n++;
 				yield n == 0 ? null : n + " to buy";
 			}
-			case MAPART -> MapartScanner.getInstance().isEnabled() ? "On" : "Off";
 			case SETTINGS -> ShopAutoScanner.getInstance().isEnabled() ? null : "Scanning off";
 			default -> null;
 		};
@@ -144,7 +154,6 @@ public class HomeScreen extends UiScreen {
 
 	private static int badgeColor(Section s) {
 		return switch (s) {
-			case MAPART -> MapartScanner.getInstance().isEnabled() ? Theme.ACCENT : Theme.MUTED;
 			case SETTINGS -> Theme.WARN;
 			default -> Theme.ACCENT;
 		};

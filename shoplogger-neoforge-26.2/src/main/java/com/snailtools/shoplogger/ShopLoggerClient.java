@@ -189,7 +189,8 @@ public class ShopLoggerClient {
 		var be = world.getBlockEntity(pos);
 		// This also fires for autoscan's own silent useOn() call —
 		// only treat this as a real manual click if that's not what's happening.
-		if (!ShopAutoScanner.getInstance().isSelfInteracting() && !com.snailtools.shoplogger.storage.StorageScanner.isSelfInteracting()) {
+		if (!ShopAutoScanner.getInstance().isSelfInteracting() && !com.snailtools.shoplogger.storage.StorageScanner.isSelfInteracting()
+				&& !SilentScreenCoordinator.isSelfInteracting()) {
 			if (ShopContainers.isShopContainer(be)) {
 				// Quarantine other in-flight scans against a race with THIS
 				// open, but trust this container's own scan — see ScanQuarantine.
@@ -321,7 +322,7 @@ public class ShopLoggerClient {
 
 		SilentScreenCoordinator.tickWatchdog();
 		ShopAutoScanner.getInstance().tick(client);
-			com.snailtools.shoplogger.mapart.MapartScanner.getInstance().tick(client);
+		com.snailtools.shoplogger.library.LibraryHighlight.tick(client);
 		ShopMarkerRenderer.getInstance().tick(client);
 		TeleportHighlight.getInstance().tick(client);
 		WorldDetector.getInstance().tick(client);
@@ -375,6 +376,8 @@ public class ShopLoggerClient {
 					client.setScreenAndShow(com.snailtools.shoplogger.gui.SettingsScreen.emptyHand(new com.snailtools.shoplogger.gui.HomeScreen()));
 				} else if (com.snailtools.shoplogger.storage.StorageHighlight.isShowing()) {
 					com.snailtools.shoplogger.storage.StorageHighlight.clear();
+				} else if (com.snailtools.shoplogger.library.LibraryHighlight.isShowing()) {
+					com.snailtools.shoplogger.library.LibraryHighlight.clear();
 				} else if (TeleportHighlight.getInstance().isArmed()) {
 					TeleportHighlight.getInstance().clear();
 				} else {

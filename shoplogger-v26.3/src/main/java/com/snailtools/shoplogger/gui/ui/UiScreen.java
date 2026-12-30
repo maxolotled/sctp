@@ -20,6 +20,8 @@ public abstract class UiScreen extends Screen {
 
 	protected final Screen parent;
 	private final Section section;
+	/** An add-on's tab (see AddonTabs) this screen lights up instead of a section, or null. */
+	private final String addonTabId;
 
 	private int titleLeft;
 	private int titleRight;
@@ -28,7 +30,18 @@ public abstract class UiScreen extends Screen {
 		super(Component.literal(title));
 		this.parent = parent;
 		this.section = section;
+		this.addonTabId = null;
 	}
+
+	/** For an add-on's screens: lights up its own tab (registered with AddonTabs) in the top bar. */
+	protected UiScreen(String title, Screen parent, String addonTabId) {
+		super(Component.literal(title));
+		this.parent = parent;
+		this.section = null;
+		this.addonTabId = addonTabId;
+	}
+
+	public String addonTabId() { return addonTabId; }
 
 	// ---- layout ----------------------------------------------------------
 
@@ -56,15 +69,27 @@ public abstract class UiScreen extends Screen {
 		}
 		titleLeft = x + 19;
 
-		int navCount = Section.nav().size();
+		java.util.List<Section> sections = Section.nav();
+		java.util.List<com.snailtools.shoplogger.api.AddonTabs.Tab> addons = com.snailtools.shoplogger.api.AddonTabs.visible();
+		int navCount = sections.size() + addons.size();
 		int navStart = width - 6 - navCount * NAV_W;
 		if (showNav()) {
 			int nx = navStart;
-			for (Section s : Section.nav()) {
+			for (Section s : sections) {
+				if (s == Section.SETTINGS) {
+					// add-on tabs sit just before Settings
+					for (com.snailtools.shoplogger.api.AddonTabs.Tab t : addons) {
+						addRenderableWidget(new UiButton(nx, 4, NAV_W - 2, 20, "", UiButton.Style.NAV, () -> goAddon(t))
+								.icon(t.icon().get())
+								.tooltip(t.labelText() + (t.descriptionText().isEmpty() ? "" : " — " + t.descriptionText()))
+								.selected(() -> t.id().equals(addonTabId)));
+						nx += NAV_W;
+					}
+				}
 				Section target = s;
 				addRenderableWidget(new UiButton(nx, 4, NAV_W - 2, 20, "", UiButton.Style.NAV, () -> go(target))
 						.icon(s.icon())
-						.tooltip(s.label + " — " + s.description)
+						.tooltip(s.label() + " — " + s.description())
 						.selected(() -> section == target));
 				nx += NAV_W;
 			}
@@ -80,6 +105,11 @@ public abstract class UiScreen extends Screen {
 	private void go(Section target) {
 		if (target == section) return;
 		minecraft.setScreenAndShow(target.open());
+	}
+
+	private void goAddon(com.snailtools.shoplogger.api.AddonTabs.Tab tab) {
+		if (tab.id().equals(addonTabId)) return;
+		minecraft.setScreenAndShow(tab.open(new com.snailtools.shoplogger.gui.HomeScreen()));
 	}
 
 	/** Rebuilds all widgets (e.g. after switching a tab inside the page). */

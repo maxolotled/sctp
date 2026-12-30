@@ -67,6 +67,23 @@ public final class SilentScreenCoordinator {
 
 	private SilentScreenCoordinator() {}
 
+	private static int selfDepth;
+
+	/**
+	 * Runs one of your own silent clicks (an add-on's, for SCTP 3.2 and newer):
+	 * while it runs, the mod doesn't take the click for the player's own, so it
+	 * doesn't release the silent open it's meant for.
+	 */
+	public static void runSelf(Runnable click) {
+		selfDepth++;
+		try { click.run(); } finally { selfDepth--; }
+	}
+
+	/** True during a click passed to runSelf(). */
+	public static boolean isSelfInteracting() {
+		return selfDepth > 0;
+	}
+
 	public static boolean isArmed() {
 		return current != null;
 	}

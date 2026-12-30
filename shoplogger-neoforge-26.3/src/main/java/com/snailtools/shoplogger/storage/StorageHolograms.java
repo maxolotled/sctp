@@ -24,6 +24,7 @@ import org.joml.Matrix4f;
  * side only when both halves are clear, its short ends on their own. Boxed in
  * on every side, it goes on the lid instead. Containers that aren't in My
  * storage get nothing; shop chests keep their own holograms (StockHolograms).
+ * A side with an item frame on it gets its lines in front of the frame.
  */
 public final class StorageHolograms {
 
@@ -41,15 +42,31 @@ public final class StorageHolograms {
 
 	/** "In My storage?": the storage containers around you (refreshed twice a second), whether they're in or not. */
 	private static java.util.List<BlockPos> around = java.util.List.of();
+	/** Item frames around you (refreshed twice a second): the block each hangs on, and on which of its sides. */
+	private static java.util.Map<BlockPos, java.util.EnumSet<Direction>> frames = java.util.Map.of();
+	/** How far in front of the block's edge the lines go on a side with an item frame: past the frame (1/16) and the item in it. */
+	private static final double FRAME_FRONT = 0.5 + 0.0625 + 0.02;
 	private static int ticks;
 
-	/** Every client tick: only the "In My storage?" mode needs to look around (the others read the index each frame). */
+	/** Every client tick: the item frames around you, and for the "In My storage?" mode the containers around you (the others read the index each frame). */
 	public static void tick(Minecraft mc) {
-		if (StorageSettings.hologramMode() != StorageSettings.HologramMode.INDEXED || !StorageSettings.isEnabled() || mc.level == null || mc.player == null) {
+		if (!StorageSettings.isEnabled() || !StorageSettings.hologramsOn() || mc.level == null || mc.player == null) {
 			around = java.util.List.of();
+			frames = java.util.Map.of();
 			return;
 		}
 		if (++ticks % 10 != 0) return;
+		java.util.Map<BlockPos, java.util.EnumSet<Direction>> fr = new java.util.HashMap<>();
+		for (net.minecraft.world.entity.decoration.ItemFrame f : mc.level.getEntitiesOfClass(net.minecraft.world.entity.decoration.ItemFrame.class, mc.player.getBoundingBox().inflate(RANGE + 2))) {
+			Direction d = f.getDirection();
+			if (!d.getAxis().isHorizontal()) continue;
+			fr.computeIfAbsent(f.blockPosition().relative(d.getOpposite()), k -> java.util.EnumSet.noneOf(Direction.class)).add(d);
+		}
+		frames = fr;
+		if (StorageSettings.hologramMode() != StorageSettings.HologramMode.INDEXED) {
+			around = java.util.List.of();
+			return;
+		}
 		java.util.Set<BlockPos> found = new java.util.LinkedHashSet<>();
 		Vec3 eye = mc.player.getEyePosition();
 		net.minecraft.world.level.ChunkPos c = mc.player.chunkPosition();
@@ -109,6 +126,11 @@ public final class StorageHolograms {
 		return box.title;
 	}
 
+	private static boolean framed(BlockPos on, Direction side) {
+		java.util.EnumSet<Direction> s = frames.get(on);
+		return s != null && s.contains(side);
+	}
+
 	private static boolean open(ClientLevel level, BlockPos p) {
 		BlockState s = level.getBlockState(p);
 		return s.isAir() || s.getCollisionShape(level, p).isEmpty();
@@ -125,18 +147,22 @@ public final class StorageHolograms {
 		boolean anySide = false;
 		for (Direction d : Direction.Plane.HORIZONTAL) {
 			Vec3 center;
+			boolean framed;
 			if (partner == null) {
 				if (!open(level, pos.relative(d))) continue;
 				center = Vec3.atCenterOf(pos);
+				framed = framed(pos, d);
 			} else if (d.getAxis() == joined) {
 				// a short end: just the half on that end
 				BlockPos end = d.getStepX() * (partner.getX() - pos.getX()) + d.getStepZ() * (partner.getZ() - pos.getZ()) > 0 ? partner : pos;
 				if (!open(level, end.relative(d))) continue;
 				center = Vec3.atCenterOf(end);
+				framed = framed(end, d);
 			} else {
 				// a long side: only when both halves face air
 				if (!open(level, pos.relative(d)) || !open(level, partner.relative(d))) continue;
 				center = Vec3.atCenterOf(pos).add(Vec3.atCenterOf(partner)).scale(0.5);
+				framed = framed(pos, d) || framed(partner, d);
 			}
 			anySide = true;
 			// only from the side it's printed on
@@ -145,7 +171,7 @@ public final class StorageHolograms {
 			pose.pushPose();
 			pose.translate(center.x - camera.x, center.y - camera.y, center.z - camera.z);
 			pose.mulPose(new Matrix4f().rotationY((float) Math.toRadians(-d.toYRot())));
-			pose.translate(0.0, BOTTOM, depth + 0.004);
+			pose.translate(0.0, BOTTOM, framed ? FRAME_FRONT : depth + 0.004);
 			text(pose, collector, font, lines, true, color);
 			pose.popPose();
 		}

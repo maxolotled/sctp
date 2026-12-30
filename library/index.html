@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="/maintenance.js"></script>
+<title>Rare library · RentARare &amp; Tool Library</title>
+<link rel="icon" href="/sctp-logo.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Which rares you can borrow at RentARare (Firefly) and the Tool Library (Honeybee) right now, who has the others, and where each barrel is.">
+<meta property="og:title" content="Rare library · SCTP">
+<meta property="og:description" content="Which rares you can borrow at RentARare (Firefly) and the Tool Library (Honeybee) right now, who has the others, and where each barrel is.">
+<meta property="og:image" content="https://sctp.nl/sctp-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+	:root{
+		--bg:#101B14; --bg-rgb:16,27,20; --panel:#1B2A20; --panel-alt:#22332A; --line:#33453A;
+		--muted:#8FA593; --text:#EAEFE7; --shell:#D9C89A;
+		--accent:#B7E23D; --accent-rgb:183,226,61; --accent-dim:#87AE29; --accent-ink:#16210F;
+		--warn:#E2A33D; --bad:#E2643D;
+		--ok:#5BD17A; --ok-rgb:91,209,122; --bad-rgb:226,100,61; --warn-rgb:226,163,61;
+		--font-display:'Fraunces',serif; --font-body:'Inter',sans-serif; --font-mono:'JetBrains Mono',monospace;
+	}
+	*{box-sizing:border-box;}
+	body{margin:0;background:radial-gradient(1200px 500px at 15% -10%, rgba(var(--accent-rgb),0.07), transparent 60%), var(--bg);color:var(--text);font-family:var(--font-body);line-height:1.5;}
+	a{color:var(--accent);}
+	a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px;}
+	.wrap{max-width:1200px;margin:0 auto;padding:0 24px;}
+	header.site{border-bottom:1px solid var(--line);padding:24px 0;}
+	.header-row{display:flex;align-items:center;justify-content:space-between;gap:14px;}
+	.brand-row{display:flex;align-items:center;gap:12px;min-width:0;}
+	.brand-mark{flex:0 0 auto;width:34px;height:34px;border-radius:8px;background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;font-size:17px;}
+	header.site h1{font-family:var(--font-display);font-weight:600;font-size:23px;margin:0;}
+	main{padding:28px 0 60px;}
+
+	.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px;}
+	.tab{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--muted);font:600 14px var(--font-body);padding:9px 16px;border-radius:999px;cursor:pointer;display:flex;align-items:center;gap:8px;}
+	.tab .w{font-weight:500;font-size:12px;opacity:.8;}
+	.tab[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
+	.tab[aria-selected="true"] .w{opacity:.75;}
+
+	.intro{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;margin:0 0 14px;}
+	.intro h2{font-family:var(--font-display);font-weight:700;font-size:clamp(24px,4vw,32px);line-height:1.15;margin:0 0 4px;text-wrap:balance;}
+	.intro p{margin:0;color:var(--muted);max-width:68ch;}
+	.intro code{font-family:var(--font-mono);font-size:.92em;color:var(--text);background:var(--panel-alt);border:1px solid var(--line);border-radius:6px;padding:1px 6px;}
+	.updated{font-size:12.5px;color:var(--muted);white-space:nowrap;}
+
+	.stats{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px;padding:0;list-style:none;}
+	.stats li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-width:96px;}
+	.stats b{display:block;font:600 20px var(--font-mono);font-variant-numeric:tabular-nums;}
+	.stats span{font-size:12px;color:var(--muted);}
+	.stats .ok b{color:var(--ok);} .stats .warn b{color:var(--warn);} .stats .bad b{color:var(--bad);}
+
+	.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:16px;align-items:start;}
+	.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;}
+	.panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--line);}
+	.panel-head h3{margin:0;font:600 15px var(--font-body);}
+
+	.tools{display:flex;gap:8px;flex-wrap:wrap;padding:12px 14px 4px;}
+	.tools input{flex:1 1 180px;min-width:0;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 11px;font:14px var(--font-body);}
+	.chips{display:flex;gap:6px;flex-wrap:wrap;padding:6px 14px 10px;}
+	.chip{appearance:none;border:1px solid var(--line);background:transparent;color:var(--muted);font:600 12px var(--font-body);padding:4px 10px;border-radius:999px;cursor:pointer;}
+	.chip[aria-pressed="true"]{color:var(--text);border-color:var(--accent-dim);background:rgba(var(--accent-rgb),.1);}
+	.chip .n{font-family:var(--font-mono);font-weight:500;opacity:.8;margin-left:3px;}
+
+	.list{list-style:none;margin:0;padding:4px 6px 8px;max-height:72vh;overflow:auto;}
+	.row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px;border-radius:9px;cursor:pointer;border:1px solid transparent;}
+	.row:hover{background:var(--panel-alt);}
+	.row.sel{background:var(--panel-alt);border-color:var(--accent-dim);}
+	.row img{width:32px;height:32px;image-rendering:pixelated;object-fit:contain;}
+	.row .name{font-weight:600;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+	.row .name a{color:var(--text);text-decoration:none;}
+	.row .name a:hover{text-decoration:underline;}
+	.row .sub{font-size:12.5px;color:var(--muted);}
+	.row .sub b{color:var(--text);font-weight:600;}
+	.row .sub .late{color:var(--bad);font-weight:600;}
+	.pill{font:600 11.5px var(--font-body);padding:3px 9px;border-radius:999px;white-space:nowrap;border:1px solid transparent;}
+	.pill.available{color:var(--ok);background:rgba(var(--ok-rgb),.12);border-color:rgba(var(--ok-rgb),.35);}
+	.pill.rented{color:var(--warn);background:rgba(var(--warn-rgb),.12);border-color:rgba(var(--warn-rgb),.35);}
+	.pill.missing{color:var(--bad);background:rgba(var(--bad-rgb),.14);border-color:rgba(var(--bad-rgb),.4);}
+	.pill.unscanned,.pill.empty{color:var(--muted);background:var(--panel-alt);border-color:var(--line);}
+
+	/* the map */
+	.map-panel{position:sticky;top:12px;}
+	.floors{display:flex;gap:6px;flex-wrap:wrap;}
+	.map-scroll{overflow:auto;padding:14px;}
+	.map{position:relative;margin:0 auto;}
+	.cell{position:absolute;border-radius:5px;border:2px solid transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;appearance:none;}
+	.cell img{width:78%;height:78%;image-rendering:pixelated;object-fit:contain;pointer-events:none;}
+	.cell.available{background:rgba(var(--ok-rgb),.28);border-color:var(--ok);}
+	.cell.rented,.cell.empty{background:rgba(var(--bad-rgb),.30);border-color:var(--bad);}
+	.cell.missing{background:repeating-linear-gradient(45deg,rgba(var(--bad-rgb),.45) 0 4px,rgba(var(--bad-rgb),.12) 4px 8px);border-color:var(--bad);}
+	.cell.unscanned{background:var(--panel-alt);border-color:var(--line);}
+	.cell.dim{opacity:.25;}
+	.cell.sel{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--accent);z-index:2;}
+	.cell .badge{position:absolute;right:-6px;top:-7px;min-width:16px;height:16px;border-radius:8px;background:var(--bg);border:1px solid var(--line);font:600 10px/14px var(--font-mono);color:var(--text);padding:0 3px;}
+	.cell.overdue::after{content:"";position:absolute;left:-5px;top:-5px;width:9px;height:9px;border-radius:50%;background:var(--bad);border:2px solid var(--bg);}
+	.compass{position:absolute;left:0;top:0;font:600 11px var(--font-mono);color:var(--muted);}
+	.legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:10px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);}
+	.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px;border:2px solid;}
+	.legend .l-ok{background:rgba(var(--ok-rgb),.28);border-color:var(--ok);}
+	.legend .l-out{background:rgba(var(--bad-rgb),.3);border-color:var(--bad);}
+	.legend .l-miss{background:repeating-linear-gradient(45deg,rgba(var(--bad-rgb),.45) 0 3px,rgba(var(--bad-rgb),.12) 3px 6px);border-color:var(--bad);}
+	.legend .l-un{background:var(--panel-alt);border-color:var(--line);}
+	.legend .l-late{background:var(--bad);border-color:var(--bg);border-radius:50%;}
+
+	.tip{position:fixed;z-index:50;max-width:300px;background:var(--panel-alt);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none;}
+	.tip h4{margin:0 0 6px;font:600 14px var(--font-body);display:flex;align-items:center;gap:8px;}
+	.tip h4 img{width:22px;height:22px;image-rendering:pixelated;}
+	.tip .b{border-top:1px solid var(--line);padding-top:6px;margin-top:6px;}
+	.tip .b:first-of-type{border-top:0;padding-top:0;margin-top:0;}
+	.tip .k{color:var(--muted);}
+	.tip .late{color:var(--bad);font-weight:600;}
+	.tip .pos{font:12px var(--font-mono);color:var(--muted);}
+
+	.empty-state{padding:40px 20px;text-align:center;color:var(--muted);}
+	.empty-state b{display:block;color:var(--text);font-size:16px;margin-bottom:4px;}
+	.how{margin:18px 0 0;padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;font-size:14px;color:var(--muted);}
+	.how b{color:var(--text);}
+	footer.site{border-top:1px solid var(--line);color:var(--muted);font-size:13px;padding:20px 0;text-align:center;}
+	@media (max-width:900px){ .layout{grid-template-columns:minmax(0,1fr);} .map-panel{position:static;order:-1;} .list{max-height:none;} }
+	@media (max-width:640px){ .wrap{padding:0 16px;} .stats li{min-width:0;flex:1 1 30%;} }
+	@media (prefers-reduced-motion:no-preference){ .cell{transition:opacity .15s,box-shadow .15s;} }
+</style>
+<link rel="stylesheet" href="/theme.css">
+<script src="/theme.js" defer></script>
+<link rel="stylesheet" href="/site.css">
+<script src="/site-nav.js" defer></script>
+<script src="/account-widget.js" defer></script>
+</head>
+<body>
+
+<header class="site">
+	<div class="wrap header-row">
+		<div class="brand-row">
+			<div class="brand-mark" aria-hidden="true">&#128218;</div>
+			<h1>Rare library</h1>
+		</div>
+		<nav id="siteNavMount"></nav>
+	</div>
+</header>
+
+<main class="wrap">
+	<div class="tabs" role="tablist" aria-label="Library">
+		<button class="tab" role="tab" id="tab-firefly" data-world="firefly" aria-selected="true">RentARare <span class="w">Firefly</span></button>
+		<button class="tab" role="tab" id="tab-honeybee" data-world="honeybee" aria-selected="false">Tool Library <span class="w">Honeybee</span></button>
+	</div>
+
+	<div class="intro">
+		<div>
+			<h2 id="libTitle">RentARare</h2>
+			<p id="libIntro">Borrow a rare at <code>/pw RentARare</code> on Firefly.</p>
+		</div>
+		<div class="updated" id="updated"></div>
+	</div>
+
+	<ul class="stats" id="stats" aria-label="Totals"></ul>
+
+	<div class="layout">
+		<section class="panel" aria-labelledby="catTitle">
+			<div class="panel-head"><h3 id="catTitle">Catalog</h3><a id="staffLink" href="/library/admin/" hidden>Staff page &rarr;</a></div>
+			<div class="tools"><input id="q" type="search" placeholder="Find a rare or a player…" autocomplete="off" aria-label="Find a rare or a player"></div>
+			<div class="chips" id="chips"></div>
+			<ul class="list" id="list"></ul>
+		</section>
+		<section class="panel map-panel" aria-labelledby="mapTitle">
+			<div class="panel-head"><h3 id="mapTitle">Map</h3><div class="floors" id="floors"></div></div>
+			<div class="map-scroll" id="mapScroll"><div class="map" id="map"></div></div>
+			<div class="legend">
+				<span><i class="l-ok"></i>Available</span><span><i class="l-out"></i>Not available</span>
+				<span><i class="l-miss"></i>Missing</span><span><i class="l-un"></i>Not scanned yet</span><span><i class="l-late"></i>Overdue (&gt;3 days)</span>
+			</div>
+		</section>
+	</div>
+
+	<div class="how" id="how"></div>
+</main>
+
+<div class="tip" id="tip" hidden></div>
+
+<footer class="site"><div class="wrap">Community-maintained · not affiliated with Snailcraft or its staff</div></footer>
+
+<script>
+(function(){
+	var API_BASE = "https://snailcraft-trading-post.snailcraft-trading-post.workers.dev";
+	var WORLDS = {
+		firefly: { label: "RentARare", world: "Firefly", warp: "/pw RentARare" },
+		honeybee: { label: "Tool Library", world: "Honeybee", warp: "/pw tool_library" }
+	};
+	var FILTERS = [["all","All"],["available","Available"],["rented","Rented out"],["overdue","Overdue"],["missing","Missing"]];
+	var world = "firefly", data = null, rareIndex = null, filter = "all", selected = null, floor = 0, floors = [], timer = null;
+
+	function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+	function alpha(s){ return String(s || "").toLowerCase().replace(/[^a-z]/g, ""); }
+	function ago(iso){
+		if (!iso) return "";
+		var ms = Date.now() - Date.parse(iso); if (!(ms >= 0)) ms = 0;
+		var m = Math.floor(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24);
+		if (d >= 1) return d + "d" + (h % 24 ? " " + (h % 24) + "h" : "");
+		if (h >= 1) return h + "h" + (m % 60 ? " " + (m % 60) + "m" : "");
+		return Math.max(1, m) + "m";
+	}
+	function rareInfo(name){
+		if (!rareIndex) return null;
+		return rareIndex[alpha(name)] || null;
+	}
+	var PLACEHOLDER = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="2" fill="#33453A"/></svg>');
+	function icon(name){ var r = rareInfo(name); return r && r.texture ? r.texture : PLACEHOLDER; }
+
+	function loadCatalog(){
+		return fetch("/data/rare-items.json").then(function(r){ return r.json(); }).then(function(list){
+			rareIndex = {};
+			list.forEach(function(r){ if (!rareIndex[alpha(r.name)]) rareIndex[alpha(r.name)] = r; });
+		}).catch(function(){ rareIndex = {}; });
+	}
+
+	function load(w, quiet){
+		world = w;
+		try { localStorage.setItem("sctp_library_world", w); } catch (e) {}
+		if (location.hash !== "#" + w) history.replaceState(null, "", "#" + w);
+		document.querySelectorAll(".tab").forEach(function(t){ t.setAttribute("aria-selected", t.dataset.world === w ? "true" : "false"); });
+		var W = WORLDS[w];
+		document.getElementById("libTitle").textContent = W.label;
+		document.getElementById("libIntro").innerHTML = "Borrow a rare at <code>" + esc(W.warp) + "</code> on " + W.world + ". Take it from its barrel and leave a paper renamed to your name in its place; bring the rare back and take your paper out.";
+		document.title = W.label + " · Rare library · SCTP";
+		if (!quiet) { data = null; selected = null; floor = 0; render(); }
+		fetch(API_BASE + "/library?world=" + w).then(function(r){ return r.json(); }).then(function(d){
+			if (world !== w) return;
+			data = d; render();
+		}).catch(function(){
+			if (world !== w || data) return;
+			document.getElementById("list").innerHTML = '<li class="empty-state"><b>Couldn\'t load the library</b>Check your connection and try again.</li>';
+		});
+	}
+
+	function rareMatches(r, q){
+		if (!q) return true;
+		if (alpha(r.name).indexOf(alpha(q)) >= 0) return true;
+		var ql = q.toLowerCase();
+		return r.rented.some(function(x){ return x.person.toLowerCase().indexOf(ql) >= 0; });
+	}
+	function inFilter(r, f){
+		if (f === "all") return true;
+		if (f === "available") return r.available > 0;
+		if (f === "rented") return r.rented.length > 0;
+		if (f === "overdue") return r.overdue > 0;
+		if (f === "missing") return r.missing > 0;
+		return true;
+	}
+	function statusText(r){
+		return { available: "Available", rented: "Rented out", missing: "Missing", unscanned: "Not scanned yet", empty: "No copies" }[r.status] || r.status;
+	}
+	function rentedLine(list, max){
+		return list.slice(0, max).map(function(x){
+			return "<b>" + esc(x.person) + "</b> " + (x.overdue ? '<span class="late">' + ago(x.since) + " (overdue)</span>" : ago(x.since));
+		}).join(", ") + (list.length > max ? " +" + (list.length - max) + " more" : "");
+	}
+	function subLine(r){
+		var bits = [];
+		if (r.status === "unscanned") return "Not scanned yet";
+		if (r.copies > 1 || r.available > 0) bits.push(r.available + " of " + r.copies + " available");
+		if (r.rented.length) bits.push("rented by " + rentedLine(r.rented, 2));
+		if (r.missing) bits.push('<span class="late">' + r.missing + " missing" + (r.missingSince ? " for " + ago(r.missingSince) : "") + "</span>");
+		if (!r.available && r.unavailableSince) bits.push("not available for " + ago(r.unavailableSince));
+		return bits.join(" · ");
+	}
+
+	function render(){
+		var list = document.getElementById("list"), stats = document.getElementById("stats");
+		if (!data) {
+			stats.innerHTML = "";
+			list.innerHTML = '<li class="empty-state">Loading…</li>';
+			document.getElementById("map").innerHTML = ""; document.getElementById("floors").innerHTML = "";
+			document.getElementById("updated").textContent = "";
+			return;
+		}
+		var t = data.totals;
+		stats.innerHTML = [
+			[t.rares, "rares"], [t.copies, "copies"], [t.available, "available", "ok"], [t.rented, "rented out", "warn"],
+			[t.overdue, "overdue", t.overdue ? "bad" : ""], [t.missing, "missing", t.missing ? "bad" : ""]
+		].map(function(s){ return '<li class="' + (s[2] || "") + '"><b>' + s[0] + "</b><span>" + s[1] + "</span></li>"; }).join("");
+		var last = null;
+		data.barrels.forEach(function(b){ if (b.lastScanAt && (!last || b.lastScanAt > last)) last = b.lastScanAt; });
+		document.getElementById("updated").textContent = last ? "Last scanned " + ago(last) + " ago" : "";
+		document.getElementById("how").innerHTML = "<b>How this works:</b> library staff register each barrel once. Their mod reads the barrels whenever they walk past, so a change shows up here after the next walk-past. A rare counts as overdue after " + data.overdueDays + " days.";
+
+		var counts = {};
+		FILTERS.forEach(function(f){ counts[f[0]] = data.rares.filter(function(r){ return inFilter(r, f[0]); }).length; });
+		document.getElementById("chips").innerHTML = FILTERS.map(function(f){
+			return '<button class="chip" data-f="' + f[0] + '" aria-pressed="' + (filter === f[0]) + '">' + f[1] + '<span class="n">' + counts[f[0]] + "</span></button>";
+		}).join("");
+
+		if (!data.rares.length) {
+			list.innerHTML = '<li class="empty-state"><b>Nothing here yet</b>Library staff haven\'t registered this library\'s barrels yet.</li>';
+			renderMap(); return;
+		}
+		var q = document.getElementById("q").value.trim();
+		var shown = data.rares.filter(function(r){ return inFilter(r, filter) && rareMatches(r, q); });
+		list.innerHTML = shown.length ? shown.map(function(r){
+			var info = rareInfo(r.name);
+			var name = info ? '<a href="/items/' + esc(info.id) + '">' + esc(r.name) + "</a>" : esc(r.name);
+			return '<li class="row' + (selected === r.name ? " sel" : "") + '" data-rare="' + esc(r.name) + '">' +
+				'<img src="' + esc(icon(r.name)) + '" alt="" loading="lazy">' +
+				'<div style="min-width:0"><div class="name">' + name + '</div><div class="sub">' + subLine(r) + "</div></div>" +
+				'<span class="pill ' + r.status + '">' + statusText(r) + "</span></li>";
+		}).join("") : '<li class="empty-state">No rares match.</li>';
+		renderMap();
+	}
+
+	/* ---- the map: one square per barrel column (stacked barrels share one), north up ---- */
+	function columns(){
+		var byKey = {};
+		data.barrels.forEach(function(b){
+			var k = b.dim + "|" + b.x + "|" + b.z;
+			(byKey[k] = byKey[k] || { x: b.x, z: b.z, dim: b.dim, barrels: [] }).barrels.push(b);
+		});
+		var cols = Object.keys(byKey).map(function(k){ var c = byKey[k]; c.y = Math.min.apply(null, c.barrels.map(function(b){ return b.y; })); return c; });
+		// floors: groups of heights more than 3 blocks apart
+		var ys = cols.map(function(c){ return c.y; }).sort(function(a, b){ return a - b; });
+		floors = [];
+		ys.forEach(function(y){ var f = floors[floors.length - 1]; if (!f || y - f.max > 3) floors.push({ min: y, max: y }); else f.max = y; });
+		cols.forEach(function(c){ c.floor = floors.findIndex(function(f){ return c.y >= f.min && c.y <= f.max; }); });
+		return cols;
+	}
+	function colStatus(c){
+		var any = function(fn){ return c.barrels.some(fn); };
+		if (any(function(b){ return b.present > 0; })) return "available";
+		if (!any(function(b){ return b.lastScanAt; })) return "unscanned";
+		if (any(function(b){ return b.rented.length; })) return "rented";
+		if (any(function(b){ return b.missing > 0; })) return "missing";
+		return "empty";
+	}
+	function renderMap(){
+		var map = document.getElementById("map"), fl = document.getElementById("floors");
+		if (!data.barrels.length) { map.style.width = "100%"; map.style.height = "auto"; map.innerHTML = '<div class="empty-state">No barrels on the map yet.</div>'; fl.innerHTML = ""; return; }
+		var cols = columns();
+		if (floor >= floors.length) floor = 0;
+		fl.innerHTML = floors.length > 1 ? floors.map(function(f, i){
+			return '<button class="chip" data-floor="' + i + '" aria-pressed="' + (i === floor) + '">Floor ' + (i + 1) + ' <span class="n">y ' + f.min + "</span></button>";
+		}).join("") : "";
+		var here = cols.filter(function(c){ return c.floor === floor; });
+		var minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+		here.forEach(function(c){ minX = Math.min(minX, c.x); maxX = Math.max(maxX, c.x); minZ = Math.min(minZ, c.z); maxZ = Math.max(maxZ, c.z); });
+		var spanX = maxX - minX + 1, spanZ = maxZ - minZ + 1;
+		var avail = Math.max(240, document.getElementById("mapScroll").clientWidth - 28);
+		var cell = Math.max(14, Math.min(40, Math.floor(avail / spanX)));
+		var pad = 18;
+		map.style.width = (spanX * cell + pad) + "px";
+		map.style.height = (spanZ * cell + pad) + "px";
+		var q = document.getElementById("q").value.trim();
+		map.innerHTML = '<div class="compass" title="North is up">N&uarr;</div>' + here.map(function(c){
+			var st = colStatus(c);
+			var rares = {}; c.barrels.forEach(function(b){ rares[b.rareName] = 1; });
+			var names = Object.keys(rares);
+			var shownRares = data.rares.filter(function(r){ return names.indexOf(r.name) >= 0; });
+			var dim = (filter !== "all" || q) && !shownRares.some(function(r){ return inFilter(r, filter) && rareMatches(r, q); });
+			var sel = selected && names.indexOf(selected) >= 0;
+			var overdue = c.barrels.some(function(b){ return b.rented.some(function(x){ return x.overdue; }); });
+			var copies = c.barrels.reduce(function(s, b){ return s + b.copies; }, 0);
+			var left = pad + (c.x - minX) * cell, top = pad + (c.z - minZ) * cell;
+			return '<button class="cell ' + st + (dim ? " dim" : "") + (sel ? " sel" : "") + (overdue ? " overdue" : "") + '" data-col="' + esc(c.dim + "|" + c.x + "|" + c.z) + '"' +
+				' style="left:' + left + "px;top:" + top + "px;width:" + (cell - 3) + "px;height:" + (cell - 3) + 'px" aria-label="' + esc(names.join(", ") + ": " + st) + '">' +
+				(st === "available" ? '<img src="' + esc(icon(names[0])) + '" alt="">' : "") +
+				(copies > 1 && cell >= 22 && st !== "unscanned" ? '<span class="badge">' + c.barrels.reduce(function(s, b){ return s + b.present; }, 0) + "/" + copies + "</span>" : "") +
+				"</button>";
+		}).join("");
+		map._cols = cols;
+	}
+
+	function colByKey(k){ return (document.getElementById("map")._cols || []).filter(function(c){ return c.dim + "|" + c.x + "|" + c.z === k; })[0]; }
+	function tipHtml(c){
+		var byRare = {};
+		c.barrels.forEach(function(b){ (byRare[b.rareName] = byRare[b.rareName] || []).push(b); });
+		return Object.keys(byRare).map(function(name){
+			var bs = byRare[name];
+			var present = 0, copies = 0, missing = 0, rented = [];
+			bs.forEach(function(b){ present += b.present; copies += b.copies; missing += b.missing; rented = rented.concat(b.rented); });
+			var scanned = bs.some(function(b){ return b.lastScanAt; });
+			var lines = [];
+			if (!scanned) lines.push('<span class="k">Not scanned yet</span>');
+			else lines.push(present > 0 ? "<b>" + present + " of " + copies + "</b> available" : '<span class="late">Not available</span>' + (bs[0].unavailableSince ? ' <span class="k">for ' + ago(bs[0].unavailableSince) + "</span>" : ""));
+			rented.forEach(function(x){ lines.push('<span class="k">Rented by</span> <b>' + esc(x.person) + "</b> · " + (x.overdue ? '<span class="late">' + ago(x.since) + " (overdue)</span>" : ago(x.since))); });
+			if (missing) lines.push('<span class="late">' + missing + " missing</span>");
+			return '<div class="b"><h4><img src="' + esc(icon(name)) + '" alt="">' + esc(name) + "</h4>" + lines.join("<br>") +
+				'<div class="pos">' + bs.map(function(b){ return b.x + " " + b.y + " " + b.z; }).join(" · ") + "</div></div>";
+		}).join("");
+	}
+	function showTip(el, ev){
+		var c = colByKey(el.dataset.col); if (!c) return;
+		var tip = document.getElementById("tip");
+		tip.innerHTML = tipHtml(c); tip.hidden = false;
+		var r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+		var x = Math.min(window.innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2));
+		var y = r.top - h - 10; if (y < 8) y = r.bottom + 10;
+		tip.style.left = x + "px"; tip.style.top = y + "px";
+	}
+	function hideTip(){ document.getElementById("tip").hidden = true; }
+
+	function select(name, scroll){
+		selected = selected === name ? null : name;
+		render();
+		if (selected && scroll) {
+			var el = document.querySelector('.row[data-rare="' + CSS.escape(selected) + '"]');
+			if (el) el.scrollIntoView({ block: "nearest" });
+		}
+		if (selected) {
+			// jump the map to the floor that has it
+			var cols = document.getElementById("map")._cols || [];
+			var hit = cols.filter(function(c){ return c.barrels.some(function(b){ return b.rareName === selected; }); })[0];
+			if (hit && hit.floor !== floor) { floor = hit.floor; renderMap(); }
+			var cell = document.querySelector(".cell.sel");
+			if (cell) cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+		}
+	}
+
+	document.querySelector(".tabs").addEventListener("click", function(e){
+		var t = e.target.closest(".tab"); if (t && t.dataset.world !== world) load(t.dataset.world);
+	});
+	document.getElementById("chips").addEventListener("click", function(e){
+		var c = e.target.closest(".chip"); if (c) { filter = c.dataset.f; render(); }
+	});
+	document.getElementById("floors").addEventListener("click", function(e){
+		var c = e.target.closest(".chip"); if (c) { floor = +c.dataset.floor; renderMap(); }
+	});
+	document.getElementById("q").addEventListener("input", function(){ render(); });
+	document.getElementById("list").addEventListener("click", function(e){
+		if (e.target.closest("a")) return;
+		var row = e.target.closest(".row"); if (row) select(row.dataset.rare, false);
+	});
+	var map = document.getElementById("map");
+	map.addEventListener("mouseover", function(e){ var c = e.target.closest(".cell"); if (c) showTip(c, e); });
+	map.addEventListener("mouseout", function(e){ if (e.target.closest(".cell")) hideTip(); });
+	map.addEventListener("focusin", function(e){ var c = e.target.closest(".cell"); if (c) showTip(c, e); });
+	map.addEventListener("focusout", hideTip);
+	map.addEventListener("click", function(e){
+		var el = e.target.closest(".cell"); if (!el) return;
+		var c = colByKey(el.dataset.col); if (c) select(c.barrels[0].rareName, true);
+	});
+	window.addEventListener("resize", function(){ if (data) renderMap(); });
+	window.addEventListener("scroll", hideTip, { passive: true });
+
+	// staff see a link to their page
+	try {
+		var s = JSON.parse(localStorage.getItem("sctp_session") || "null");
+		if (s && (s.isHeadAdmin || (s.permissions || []).indexOf("rareLibrary") >= 0)) document.getElementById("staffLink").hidden = false;
+	} catch (e) {}
+
+	var start = (location.hash || "").replace("#", "");
+	if (!WORLDS[start]) { try { start = localStorage.getItem("sctp_library_world"); } catch (e) {} }
+	if (!WORLDS[start]) start = "firefly";
+	loadCatalog().then(function(){ if (data) render(); });
+	load(start);
+	// keep it fresh while the tab is open and visible
+	timer = setInterval(function(){ if (!document.hidden) load(world, true); }, 60000);
+})();
+</script>
+<script src="/affiliation.js" defer></script>
+</body>
+</html>

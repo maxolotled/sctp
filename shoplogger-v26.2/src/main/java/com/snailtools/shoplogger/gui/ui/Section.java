@@ -4,11 +4,9 @@ import com.snailtools.shoplogger.gui.AuctionsScreen;
 import com.snailtools.shoplogger.gui.HomeScreen;
 import com.snailtools.shoplogger.gui.ItemLibraryScreen;
 import com.snailtools.shoplogger.gui.ListingsScreen;
-import com.snailtools.shoplogger.gui.MarketplaceScreen;
 import com.snailtools.shoplogger.gui.RaredleScreen;
 import com.snailtools.shoplogger.gui.SettingsScreen;
 import com.snailtools.shoplogger.gui.WatchlistScreen;
-import com.snailtools.shoplogger.mapart.MapartPreviewScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -25,8 +23,7 @@ public enum Section {
 	WATCHLIST("Watchlist", "Items you're watching", Items.SPYGLASS, WatchlistScreen::new),
 	STORAGE("My storage", "Everything in your own chests", Items.BARREL, com.snailtools.shoplogger.gui.StorageScreen::new),
 	NOTEPAD("Notepad", "Shopping list and notes", Items.WRITABLE_BOOK, com.snailtools.shoplogger.gui.NotepadScreen::new),
-	MARKET("Marketplace", "Removed by the SC admins", Items.EMERALD, MarketplaceScreen::new),
-	MAPART("Mapart", "Mapart scanner", Items.FILLED_MAP, MapartPreviewScreen::new),
+	LIBRARY("Rare library", "Rares you can borrow", Items.BOOKSHELF, com.snailtools.shoplogger.gui.LibraryScreen::new),
 	AUCTIONS("Auctions", "Run rare auctions in-game", Items.BELL, AuctionsScreen::new),
 	HUNT("Hunt", "The Golden Shell", Items.NAUTILUS_SHELL, com.snailtools.shoplogger.gui.HuntScreen::new),
 	SETTINGS("Settings", "Settings", Items.COMPARATOR, SettingsScreen::new);
@@ -41,6 +38,25 @@ public enum Section {
 		this.description = description;
 		this.icon = icon;
 		this.factory = factory;
+	}
+
+	/** The tab's name: the library's is RentARare on Firefly and Tool Library on Honeybee. */
+	public String label() {
+		if (this == LIBRARY) {
+			com.snailtools.shoplogger.ShopWorld w = com.snailtools.shoplogger.WorldSelection.get();
+			if (w == com.snailtools.shoplogger.ShopWorld.FIREFLY) return "RentARare";
+			if (w == com.snailtools.shoplogger.ShopWorld.HONEYBEE) return "Tool Library";
+		}
+		return label;
+	}
+
+	public String description() {
+		if (this == LIBRARY) {
+			com.snailtools.shoplogger.ShopWorld w = com.snailtools.shoplogger.WorldSelection.get();
+			if (w == com.snailtools.shoplogger.ShopWorld.FIREFLY) return "Rares you can borrow at /pw RentARare";
+			if (w == com.snailtools.shoplogger.ShopWorld.HONEYBEE) return "Rares you can borrow at /pw tool_library";
+		}
+		return description;
 	}
 
 	public ItemStack icon() {

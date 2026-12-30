@@ -48,8 +48,10 @@ public final class WorldHighlights {
 		if (target != null) highlight(mc.level, target, TARGET_COLOR);
 
 		if (com.snailtools.shoplogger.storage.StorageHighlight.glow()) {
-			for (BlockPos p : com.snailtools.shoplogger.storage.StorageHighlight.positions()) highlight(mc.level, p, com.snailtools.shoplogger.storage.StorageHighlight.GLOW_COLOR);
+			for (com.snailtools.shoplogger.storage.StorageIndex.Box b : com.snailtools.shoplogger.storage.StorageHighlight.targets())
+				highlight(mc.level, b.pos(), com.snailtools.shoplogger.storage.StorageHighlight.colorOf(b));
 		}
+		for (BlockPos p : com.snailtools.shoplogger.library.LibraryHighlight.positions()) highlight(mc.level, p, com.snailtools.shoplogger.library.LibraryHighlight.COLOR);
 
 		BlockPos hunt = huntTarget(mc);
 		if (hunt != null) {
@@ -114,8 +116,10 @@ public final class WorldHighlights {
 		BlockPos pos = TeleportHighlight.getInstance().beaconTarget();
 		if (pos != null) beam(poseStack, collector, camera, pos, time, TARGET_COLOR, 1.0f);
 		if (com.snailtools.shoplogger.storage.StorageHighlight.beam()) {
-			for (BlockPos p : com.snailtools.shoplogger.storage.StorageHighlight.positions()) beam(poseStack, collector, camera, p, time, com.snailtools.shoplogger.storage.StorageHighlight.GLOW_COLOR, 1.0f);
+			for (com.snailtools.shoplogger.storage.StorageIndex.Box b : com.snailtools.shoplogger.storage.StorageHighlight.targets())
+				beam(poseStack, collector, camera, b.pos(), time, com.snailtools.shoplogger.storage.StorageHighlight.colorOf(b), 1.0f);
 		}
+		for (BlockPos p : com.snailtools.shoplogger.library.LibraryHighlight.positions()) beam(poseStack, collector, camera, p, time, com.snailtools.shoplogger.library.LibraryHighlight.COLOR, 1.0f);
 		BlockPos hunt = huntTarget(mc);
 		if (hunt != null) {
 			// wider the further away it is, so it still shows from across the map
