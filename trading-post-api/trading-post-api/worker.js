@@ -3529,8 +3529,32 @@ function libraryStatus(b) {
 	if (b.present > 0) return "available";
 	if (b.rented.length) return "rented";
 	if (b.missing > 0) return "missing";
-	if (b.copies > 0) return "unavailable"; // not inside and not on a paper, but nobody's marked it missing yet (only staff scans do)
+	// not inside and not on a paper: b.covered of them are made up for by the other
+	// barrel of its stack (a copy put back there, or a paper left there), b.unaccounted
+	// aren't, but nobody's marked them missing yet (mod users' reports never do)
+	if (b.copies > 0) return "unavailable";
 	return "empty"; // no copies belong here right now (all written off)
+}
+
+/**
+ * The barrels stacked in one column for the same rare pool their copies. For
+ * `group` (scanned ones only count) and its open rentals: each barrel's short
+ * (copies not inside and not out on a rental) and spare (more inside + out than
+ * its copies), and how much of its short the group's spare covers (in order,
+ * top barrel first). `spare` is what's left over.
+ */
+function libraryAlloc(group, open) {
+	const rows = group.filter((g) => g.lastScanAt).map((g) => {
+		const acc = g.present + open.filter((r) => r.barrelId === g.id).length;
+		return { g, short: Math.max(0, g.copies - acc), spare: Math.max(0, acc - g.copies), cover: 0 };
+	});
+	let spare = rows.reduce((n, r) => n + r.spare, 0);
+	for (const r of rows) { r.cover = Math.min(r.short, spare); spare -= r.cover; }
+	return { rows, spare };
+}
+function libraryStacked(a, b) {
+	return a.world === b.world && a.dim === b.dim && a.x === b.x && a.z === b.z && Math.abs(a.y - b.y) <= 3
+		&& String(a.rareName).toLowerCase() === String(b.rareName).toLowerCase();
 }
 
 /** The barrels plus a per-rare summary. staff adds ids, papers, notes and who did what. */
@@ -3546,12 +3570,18 @@ function libraryView(world, barrels, open, staff) {
 			person: r.person, since: r.outAt, overdue: now - Date.parse(r.outAt) > LIBRARY_OVERDUE_MS,
 			...(staff ? { id: r.id, source: r.source, openedBy: r.openedBy, note: r.note } : {}),
 		}));
+		let covered = 0, unaccounted = 0;
+		if (b.lastScanAt) {
+			const group = barrels.filter((g) => libraryStacked(g, b)).sort((p, q) => q.y - p.y);
+			const row = libraryAlloc(group, open).rows.find((r) => r.g.id === b.id);
+			if (row) { covered = row.cover; unaccounted = Math.max(0, row.short - row.cover - (b.missing || 0)); }
+		}
 		const v = {
 			id: b.id, x: b.x, y: b.y, z: b.z, dim: b.dim, rareName: b.rareName, copies: b.copies, present: b.present,
 			missing: b.missing, missingSince: b.missingSince, availableSince: b.availableSince, unavailableSince: b.unavailableSince,
-			lastScanAt: b.lastScanAt, rented,
+			lastScanAt: b.lastScanAt, rented, covered, unaccounted,
 		};
-		if (staff) Object.assign(v, { signText: b.signText, note: b.note, papers: libraryPapers(b.papers), lastScanBy: b.lastScanBy, addedAt: b.addedAt, addedBy: b.addedBy });
+		if (staff) Object.assign(v, { signText: b.signText, note: b.note, papers: libraryPapers(b.papers), lastScanBy: b.lastScanBy, lastStaffScanAt: b.lastStaffScanAt || null, addedAt: b.addedAt, addedBy: b.addedBy });
 		v.status = libraryStatus(v);
 		return v;
 	});
@@ -3559,8 +3589,8 @@ function libraryView(world, barrels, open, staff) {
 	for (const b of outBarrels) {
 		const k = b.rareName.toLowerCase();
 		let r = rares.get(k);
-		if (!r) { r = { name: b.rareName, copies: 0, available: 0, missing: 0, rented: [], barrels: [], scanned: false, unavailableSince: null, missingSince: null }; rares.set(k, r); }
-		r.copies += b.copies; r.available += b.present; r.missing += b.missing;
+		if (!r) { r = { name: b.rareName, copies: 0, available: 0, missing: 0, unaccounted: 0, rented: [], barrels: [], scanned: false, unavailableSince: null, missingSince: null }; rares.set(k, r); }
+		r.copies += b.copies; r.available += b.present; r.missing += b.missing; r.unaccounted += b.unaccounted;
 		r.rented.push(...b.rented); r.barrels.push(b.id);
 		if (b.lastScanAt) r.scanned = true;
 		if (b.unavailableSince && (!r.unavailableSince || b.unavailableSince > r.unavailableSince)) r.unavailableSince = b.unavailableSince;
@@ -3598,18 +3628,21 @@ async function handleGetLibrary(request, env, ctx) {
 
 /**
  * One barrel's scan: `present` copies of its rare inside, `papers` the names on
- * the renamed papers inside. Returns the statements to run; libraryRebalance
- * runs after them and works out what's missing (and raises the copies).
+ * the renamed papers inside. `group`/`open`: the barrels stacked with it and
+ * their open rentals (libraryGroup). Returns the statements to run; then
+ * libraryRebalance works out the stack as a whole (what's missing, the rentals
+ * checked out by hand, a copies raise).
  *   opts.player: a normal mod user's report from a barrel they opened. It only
- *     opens and closes rentals: it never marks a copy missing or changes the
- *     copies, so it's capped at the copies there are (opts.room: copies the
- *     barrels stacked with this one are short, see libraryGroup).
+ *     opens rentals here (libraryRebalance closes them), never more than there
+ *     are copies for, and it never marks a copy missing or changes the copies.
  */
-function libraryApplyScan(env, b, present, papers, open, by, opts = {}) {
+function libraryApplyScan(env, b, present, papers, group, open, by, opts = {}) {
 	const now = new Date().toISOString();
 	const stmts = [];
 	const player = !!opts.player;
-	const room = b.copies + Math.max(0, opts.room || 0);
+	const mine = open.filter((r) => r.barrelId === b.id);
+	// copies this barrel can hold: its own, plus what the barrels stacked with it are short
+	const room = b.copies + group.filter((g) => g.id !== b.id && g.lastScanAt).reduce((n, g) => n + libraryShort(g, open), 0);
 	if (player) present = Math.min(present, room);
 	// a paper left in after its rental was checked in by hand isn't read as a new
 	// rental, until it's taken out (a scan without it) and put back
@@ -3619,18 +3652,25 @@ function libraryApplyScan(env, b, present, papers, open, by, opts = {}) {
 		const i = ignoredLeft.indexOf(libraryPersonKey(name));
 		if (i >= 0) { ignoredLeft.splice(i, 1); ignored.push(name); } else counted.push(name);
 	}
-	const unmatched = open.slice().sort((x, y) => String(x.outAt).localeCompare(String(y.outAt)));
+	const unmatched = mine.filter((r) => r.source !== "manual");
+	const manual = mine.filter((r) => r.source === "manual");
 	const kept = [], fresh = [];
 	for (const name of counted) {
-		const key = libraryPersonKey(name);
-		// a paper's own rental first, so a check-out by hand for the same name stays separate
-		let i = unmatched.findIndex((r) => r.personKey === key && r.source !== "manual");
-		if (i < 0) i = unmatched.findIndex((r) => r.personKey === key);
+		const i = unmatched.findIndex((r) => r.personKey === libraryPersonKey(name));
 		if (i < 0) { fresh.push(name); continue; }
-		const r = unmatched.splice(i, 1)[0];
-		// checked out by hand, and now its paper is in: from here on the paper decides
-		if (r.source === "manual") stmts.push(env.DB.prepare("UPDATE libraryRentals SET source = 'scan' WHERE id = ?").bind(r.id));
+		unmatched.splice(i, 1);
 		kept.push(name);
+	}
+	// a paper with the name of a copy checked out by hand: the same copy, from
+	// here on the paper decides, unless there are copies enough for both
+	let over = present + kept.length + fresh.length + manual.length - room;
+	for (let k = 0; k < fresh.length && over > 0;) {
+		const i = manual.findIndex((r) => r.personKey === libraryPersonKey(fresh[k]));
+		if (i < 0) { k++; continue; }
+		const r = manual.splice(i, 1)[0];
+		stmts.push(env.DB.prepare("UPDATE libraryRentals SET source = 'scan' WHERE id = ?").bind(r.id));
+		kept.push(fresh.splice(k, 1)[0]);
+		over--;
 	}
 	const opened = [];
 	for (const name of fresh) {
@@ -3641,28 +3681,13 @@ function libraryApplyScan(env, b, present, papers, open, by, opts = {}) {
 		).bind(crypto.randomUUID(), b.world, b.id, b.rareName, name, libraryPersonKey(name), now, by));
 		stmts.push(libraryEvent(env, b.world, b, "out", name, by, player ? "seen by a mod user" : null, now));
 	}
-	const close = (r) => {
-		stmts.push(env.DB.prepare("UPDATE libraryRentals SET inAt = ?, closedBy = ?, closeSource = ? WHERE id = ?").bind(now, by, player ? "player" : "scan", r.id));
-		stmts.push(libraryEvent(env, b.world, b, "in", r.person, by, player ? "seen by a mod user" : null, now));
-	};
-	const papered = kept.length + opened.length;
-	if (player) {
-		// only as many come back as there are copies in the barrel to show for it:
-		// paper gone first, then the ones checked out by hand
-		const order = unmatched.filter((r) => r.source !== "manual").concat(unmatched.filter((r) => r.source === "manual"));
-		let accounted = present + papered + order.length;
-		for (const r of order) {
-			if (accounted <= room) break;
-			close(r);
-			accounted--;
+	// a staff scan: a paper that's gone means that copy came back (a mod user's
+	// report leaves that to libraryRebalance, which wants a copy to show for it)
+	if (!player) {
+		for (const r of unmatched) {
+			stmts.push(env.DB.prepare("UPDATE libraryRentals SET inAt = ?, closedBy = ?, closeSource = 'scan' WHERE id = ?").bind(now, by, r.id));
+			stmts.push(libraryEvent(env, b.world, b, "in", r.person, by, null, now));
 		}
-	} else {
-		// a paper that's gone means that copy came back
-		for (const r of unmatched.filter((r) => r.source !== "manual")) close(r);
-		// copies checked out by hand stay out while a copy is unaccounted for; the rest are back
-		const manual = unmatched.filter((r) => r.source === "manual");
-		const unaccounted = Math.max(0, b.copies - present - papered);
-		for (const r of manual.slice(unaccounted)) close(r);
 	}
 
 	const wasScanned = !!b.lastScanAt;
@@ -3670,9 +3695,10 @@ function libraryApplyScan(env, b, present, papers, open, by, opts = {}) {
 	const availableSince = present > 0 ? (wasAvail && b.availableSince ? b.availableSince : now) : null;
 	const unavailableSince = present > 0 ? null : (wasScanned && !wasAvail && b.unavailableSince ? b.unavailableSince : now);
 	stmts.push(env.DB.prepare(
-		"UPDATE libraryBarrels SET present = ?, papers = ?, ignoredPapers = ?, availableSince = ?, unavailableSince = ?, lastScanAt = ?, lastScanBy = ?, updatedAt = ? WHERE id = ?"
-	).bind(present, JSON.stringify(kept.concat(opened)), JSON.stringify(ignored), availableSince, unavailableSince, now,
-		player ? by + " (mod user)" : by, now, b.id));
+		"UPDATE libraryBarrels SET present = ?, papers = ?, ignoredPapers = ?, availableSince = ?, unavailableSince = ?, lastScanAt = ?, lastScanBy = ?, "
+		+ (player ? "" : "lastStaffScanAt = ?, ") + "updatedAt = ? WHERE id = ?"
+	).bind(...[present, JSON.stringify(kept.concat(opened)), JSON.stringify(ignored), availableSince, unavailableSince, now,
+		player ? by + " (mod user)" : by, ...(player ? [] : [now]), now, b.id]));
 	return stmts;
 }
 
@@ -3682,16 +3708,17 @@ async function libraryOpenFor(env, barrelId) {
 }
 
 /**
- * The barrels stacked in one column for the same rare (a Tool Library sign's
- * 1-2 barrels, y within 3), `b` included, with their open rentals. Their copies
- * are pooled: a copy put back in the other barrel, or a paper left in the
- * other one, isn't missing.
+ * The barrels stacked in one column for the same rare as `b` (a Tool Library
+ * sign's 1-2 barrels, y within 3), with their open rentals. `b` itself is in it
+ * while it's registered under that name. Their copies are pooled: a copy put
+ * back in the other barrel, or a paper left in the other one, isn't missing.
  */
 async function libraryGroup(env, b) {
 	const { results } = await env.DB.prepare(
 		"SELECT * FROM libraryBarrels WHERE world = ? AND dim = ? AND x = ? AND z = ? AND y BETWEEN ? AND ? AND lower(rareName) = lower(?) ORDER BY y DESC"
 	).bind(b.world, b.dim, b.x, b.z, b.y - 3, b.y + 3, b.rareName).all();
-	const group = results && results.length ? results : [b];
+	const group = results || [];
+	if (!group.length) return { group, open: [] };
 	const ids = group.map((g) => g.id);
 	const open = (await env.DB.prepare("SELECT * FROM libraryRentals WHERE inAt IS NULL AND barrelId IN (" + ids.map(() => "?").join(", ") + ") ORDER BY outAt")
 		.bind(...ids).all()).results || [];
@@ -3702,30 +3729,71 @@ function libraryShort(g, open) {
 }
 
 /**
- * Works out what's missing in `b` and the barrels stacked with it, from what's
- * stored: a copy is missing when it's not inside and not out on a rental, unless
- * another barrel of the group has a spare one. opts.raise (a staff scan of b):
- * more accounted for than there are copies raises b's copies. opts.player (a
- * mod user's report): nothing new is marked missing. Runs its own statements.
+ * Works out the stack `b` is in (libraryGroup) from what's stored, and runs
+ * its own statements. A copy is missing when it's not inside and not out on a
+ * rental, unless another barrel of the stack has one spare. Returns the ids of
+ * the stack's barrels.
+ *   opts.scan (a staff scan; the ids it scanned): copies checked out by hand stay
+ *     out while copies of the stack are unaccounted for, the rest are back; and
+ *     more copies of the rare inside than the stack has raises the copies.
+ *   opts.player (a mod user's report): rentals whose paper is gone, then ones
+ *     checked out by hand, are back as far as there are copies inside to show
+ *     for them; nothing new is marked missing.
  */
 async function libraryRebalance(env, b, by, opts = {}) {
-	const { group, open } = await libraryGroup(env, b);
-	const rows = group.filter((g) => g.lastScanAt).map((g) => {
-		const acc = g.present + open.filter((r) => r.barrelId === g.id).length;
-		return { g, short: Math.max(0, g.copies - acc), spare: Math.max(0, acc - g.copies), copies: g.copies };
-	});
-	let spare = rows.reduce((n, r) => n + r.spare, 0);
-	for (const r of rows) {
-		const cover = Math.min(r.short, spare);
-		spare -= cover;
-		r.missing = r.short - cover;
-		if (opts.player) r.missing = Math.min(r.missing, r.g.missing || 0);
-	}
-	// more copies turned up than there are: only a staff scan of this barrel raises them
-	const me = rows.find((r) => r.g.id === b.id);
-	if (opts.raise && me && spare > 0) me.copies = Math.min(64, me.g.copies + Math.min(spare, me.spare));
+	const { group, open: all } = await libraryGroup(env, b);
+	if (!group.length) return [];
 	const now = new Date().toISOString();
 	const stmts = [];
+	const scanned = group.filter((g) => g.lastScanAt);
+	const sids = new Set(scanned.map((g) => g.id));
+	let open = all.filter((r) => sids.has(r.barrelId)); // oldest first
+	const copies = scanned.reduce((n, g) => n + g.copies, 0);
+	const present = scanned.reduce((n, g) => n + g.present, 0);
+	const closing = [];
+	// a copy checked out by hand only counts as back once every barrel of the
+	// stack has been looked at since (the one it was handed out of may not be this one)
+	const seenSince = (r) => scanned.every((g) => String(g.lastScanAt) > String(r.outAt));
+	if (opts.player) {
+		let n = Math.min(present + open.length - copies, present);
+		if (n > 0) {
+			const gone = [];
+			for (const g of scanned) {
+				const left = libraryPapers(g.papers).map(libraryPersonKey);
+				for (const r of open.filter((r) => r.barrelId === g.id && r.source !== "manual")) {
+					const i = left.indexOf(r.personKey);
+					if (i >= 0) left.splice(i, 1); else gone.push(r);
+				}
+			}
+			gone.sort((x, y) => String(x.outAt).localeCompare(String(y.outAt)));
+			const manual = open.filter((r) => r.source === "manual" && seenSince(r)).reverse(); // newest first
+			for (const r of gone.concat(manual)) { if (n-- <= 0) break; closing.push(r); }
+		}
+	} else if (opts.scan) {
+		const manual = open.filter((r) => r.source === "manual");
+		let n = manual.length - Math.max(0, copies - present - open.filter((r) => r.source !== "manual").length);
+		for (const r of manual.filter(seenSince).reverse()) { if (n-- <= 0) break; closing.push(r); } // newest first
+	}
+	for (const r of closing) {
+		const g = group.find((x) => x.id === r.barrelId);
+		stmts.push(env.DB.prepare("UPDATE libraryRentals SET inAt = ?, closedBy = ?, closeSource = ? WHERE id = ?").bind(now, by, opts.player ? "player" : "scan", r.id));
+		stmts.push(libraryEvent(env, g.world, g, "in", r.person, by, opts.player ? "seen by a mod user" : null, now));
+	}
+	open = open.filter((r) => !closing.includes(r));
+
+	const { rows, spare } = libraryAlloc(group, open);
+	// only copies of the rare itself raise the copies (a paper left in after its
+	// copy came back is still a rental until staff check it in)
+	let left = spare, items = Math.max(0, present - copies);
+	for (const r of rows) {
+		r.missing = r.short - r.cover;
+		if (opts.player) r.missing = Math.min(r.missing, r.g.missing || 0);
+		r.copies = r.g.copies;
+		if (opts.scan && opts.scan.has(r.g.id)) {
+			const add = Math.min(left, items, Math.max(0, r.g.present - r.g.copies), 64 - r.g.copies);
+			if (add > 0) { r.copies += add; left -= add; items -= add; }
+		}
+	}
 	for (const r of rows) {
 		const g = r.g;
 		let missingSince = g.missingSince;
@@ -3741,6 +3809,7 @@ async function libraryRebalance(env, b, by, opts = {}) {
 			stmts.push(env.DB.prepare("UPDATE libraryBarrels SET copies = ?, missing = ?, missingSince = ?, updatedAt = ? WHERE id = ?").bind(r.copies, r.missing, missingSince, now, g.id));
 	}
 	if (stmts.length) await env.DB.batch(stmts);
+	return group.map((g) => g.id);
 }
 
 /** GET /library answers from the cache for a few seconds: a change shows right away when that copy goes. */
@@ -3755,8 +3824,16 @@ async function libraryPurge(request, ctx, world) {
 	} catch (e) { /* the cache runs out on its own */ }
 }
 
-async function libraryBody(request) {
-	try { return await request.json(); } catch (e) { return null; }
+/** The JSON body, or null if it isn't JSON or is over `max` bytes. */
+async function libraryBody(request, max = 64 * 1024) {
+	if ((parseInt(request.headers.get("Content-Length") || "0", 10) || 0) > max) return null;
+	try {
+		const text = await request.text();
+		return text.length > max ? null : JSON.parse(text);
+	} catch (e) { return null; }
+}
+function libraryPaperList(v) {
+	return (Array.isArray(v) ? v.slice(0, 54) : []).map((p) => libraryClean(p, 40)).filter(Boolean);
 }
 async function libraryBarrel(env, id) {
 	return id ? env.DB.prepare("SELECT * FROM libraryBarrels WHERE id = ?").bind(String(id)).first() : null;
@@ -3874,6 +3951,7 @@ async function handleLibraryStaffRemove(request, env, ctx) {
 			libraryEvent(env, b.world, b, "removed", null, by, b.x + " " + b.y + " " + b.z, now),
 		]);
 		removed++;
+		await libraryRebalance(env, b, by);
 		await libraryPurge(request, ctx, b.world);
 	}
 	return json({ ok: true, removed });
@@ -3891,6 +3969,7 @@ async function handleLibraryStaffUpdate(request, env, ctx) {
 	const now = new Date().toISOString();
 	const changes = [];
 	const stmts = [];
+	const oldName = b.rareName;
 	if (body.rareName != null) {
 		const name = libraryClean(body.rareName, 80);
 		if (!name) return json({ error: "The rare's name can't be empty." }, 400);
@@ -3920,7 +3999,8 @@ async function handleLibraryStaffUpdate(request, env, ctx) {
 	if (!changes.length) return json({ ok: true, changed: false });
 	stmts.push(libraryEvent(env, b.world, b, "edited", null, by, changes.join(", "), now));
 	await env.DB.batch(stmts);
-	if (recount) await libraryRebalance(env, b, by);
+	if (recount || b.rareName !== oldName) await libraryRebalance(env, b, by);
+	if (b.rareName !== oldName) await libraryRebalance(env, { ...b, rareName: oldName }, by); // the stack it left
 	await libraryPurge(request, ctx, b.world);
 	return json({ ok: true, changed: true });
 }
@@ -3965,18 +4045,26 @@ async function handleLibraryStaffCheckin(request, env, ctx) {
 		libraryEvent(env, r.world, b || { id: r.barrelId, rareName: r.rareName }, "manualIn", r.person, by, null, now),
 	];
 	if (b) {
-		// its paper, if it's still in, won't be read as a rental again until it's taken out and put back
+		const { group, open } = await libraryGroup(env, b);
+		const rest = open.filter((o) => o.id !== r.id);
+		// its paper, if it's still in, won't be read as a rental again until it's
+		// taken out and put back (if they have more papers in than rentals left)
 		const papers = libraryPapers(b.papers);
 		const ignored = libraryPapers(b.ignoredPapers);
-		const i = papers.findIndex((p) => libraryPersonKey(p) === r.personKey);
-		if (i >= 0) ignored.push(papers.splice(i, 1)[0]);
-		// and the copy counts as back in the barrel until the next scan says otherwise
-		const others = (await libraryOpenFor(env, b.id)).filter((o) => o.id !== r.id).length;
-		const present = b.lastScanAt ? Math.max(b.present, Math.min(b.present + 1, b.copies - others)) : b.present;
-		const avail = present > 0 && !(b.present > 0);
-		stmts.push(env.DB.prepare(
-			"UPDATE libraryBarrels SET papers = ?, ignoredPapers = ?, present = ?, availableSince = " + (avail ? "?" : "availableSince") + ", unavailableSince = " + (present > 0 ? "NULL" : "unavailableSince") + ", updatedAt = ? WHERE id = ?"
-		).bind(...[JSON.stringify(papers), JSON.stringify(ignored), present, ...(avail ? [now] : []), now, b.id]));
+		const theirs = papers.filter((p) => libraryPersonKey(p) === r.personKey).length;
+		const still = rest.filter((o) => o.barrelId === b.id && o.source !== "manual" && o.personKey === r.personKey).length;
+		if (theirs > still) ignored.push(papers.splice(papers.findIndex((p) => libraryPersonKey(p) === r.personKey), 1)[0]);
+		stmts.push(env.DB.prepare("UPDATE libraryBarrels SET papers = ?, ignoredPapers = ?, updatedAt = ? WHERE id = ?").bind(JSON.stringify(papers), JSON.stringify(ignored), now, b.id));
+		// and the copy counts as back until the next scan says otherwise: in this
+		// barrel, or the one of its stack that's short, if the stack is short at all
+		const scanned = group.filter((g) => g.lastScanAt);
+		const acc = scanned.reduce((n, g) => n + g.present, 0) + rest.filter((o) => scanned.some((g) => g.id === o.barrelId)).length;
+		if (acc < scanned.reduce((n, g) => n + g.copies, 0)) {
+			const to = scanned.find((g) => g.id === b.id && libraryShort(g, rest) > 0) || scanned.find((g) => libraryShort(g, rest) > 0);
+			if (to) stmts.push(env.DB.prepare(
+				"UPDATE libraryBarrels SET present = present + 1, availableSince = CASE WHEN present > 0 THEN availableSince ELSE ? END, unavailableSince = NULL, updatedAt = ? WHERE id = ?"
+			).bind(now, now, to.id));
+		}
 	}
 	await env.DB.batch(stmts);
 	if (b) await libraryRebalance(env, b, by);
@@ -4008,21 +4096,28 @@ async function handleLibraryStaffWriteOff(request, env, ctx) {
 async function handleLibraryStaffScan(request, env, ctx) {
 	const auth = await requireLibraryStaff(request, env);
 	if (!auth.ok) return auth.response;
-	const body = await libraryBody(request);
+	const body = await libraryBody(request, 512 * 1024);
 	if (!body || !Array.isArray(body.scans)) return json({ error: "scans is required" }, 400);
 	const by = auth.admin.mcUsername || auth.admin.username;
 	const results = [];
 	const worlds = new Set();
+	const scanned = [];
+	// every scan first, then each stack once: the add-on sends a stack's barrels
+	// in any order, and one alone against the other's old contents looks wrong
 	for (const s of body.scans.slice(0, 50)) {
 		const b = await libraryBarrel(env, s.id);
 		if (!b) { results.push({ id: s.id, gone: true }); continue; }
 		const present = Math.max(0, Math.min(1000, parseInt(s.present, 10) || 0));
-		const papers = (Array.isArray(s.papers) ? s.papers : []).map((p) => libraryClean(p, 40)).filter(Boolean).slice(0, 54);
-		const open = await libraryOpenFor(env, b.id);
-		await env.DB.batch(libraryApplyScan(env, b, present, papers, open, by));
-		await libraryRebalance(env, b, by, { raise: true });
+		const { group, open } = await libraryGroup(env, b);
+		await env.DB.batch(libraryApplyScan(env, b, present, libraryPaperList(s.papers), group, open, by));
+		scanned.push(b);
 		worlds.add(b.world);
 		results.push({ id: b.id, ok: true });
+	}
+	const ids = new Set(scanned.map((b) => b.id)), done = new Set();
+	for (const b of scanned) {
+		if (done.has(b.id)) continue;
+		for (const id of await libraryRebalance(env, b, by, { scan: ids })) done.add(id);
 	}
 	for (const w of worlds) await libraryPurge(request, ctx, w);
 	return json({ ok: true, results });
@@ -4048,7 +4143,7 @@ function libraryReportAllowed(request) {
 
 /** POST /library/report {world, dim, x, y, z, present, papers:[names], mcUsername} */
 async function handleLibraryReport(request, env, ctx) {
-	const body = await libraryBody(request);
+	const body = await libraryBody(request, 16 * 1024);
 	if (!body) return json({ error: "Invalid JSON body" }, 400);
 	const world = libraryWorld(body.world);
 	const x = parseInt(body.x, 10), y = parseInt(body.y, 10), z = parseInt(body.z, 10);
@@ -4060,10 +4155,8 @@ async function handleLibraryReport(request, env, ctx) {
 	const name = String(body.mcUsername || "").trim();
 	const by = MC_USERNAME.test(name) ? name : "a mod user";
 	const present = Math.max(0, Math.min(1000, parseInt(body.present, 10) || 0));
-	const papers = (Array.isArray(body.papers) ? body.papers : []).map((p) => libraryClean(p, 40)).filter(Boolean).slice(0, 54);
 	const { group, open } = await libraryGroup(env, b);
-	const room = group.filter((g) => g.id !== b.id && g.lastScanAt).reduce((n, g) => n + libraryShort(g, open), 0);
-	await env.DB.batch(libraryApplyScan(env, b, present, papers, open.filter((r) => r.barrelId === b.id), by, { player: true, room }));
+	await env.DB.batch(libraryApplyScan(env, b, present, libraryPaperList(body.papers), group, open, by, { player: true }));
 	await libraryRebalance(env, b, by, { player: true });
 	await libraryPurge(request, ctx, world);
 	return json({ ok: true, registered: true });

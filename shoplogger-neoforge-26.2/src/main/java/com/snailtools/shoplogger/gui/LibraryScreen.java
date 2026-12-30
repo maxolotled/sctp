@@ -279,6 +279,17 @@ public class LibraryScreen extends UiScreen {
 		for (Column c : columns) {
 			for (int i = 0; i < floors.size(); i++) if (c.y >= floors.get(i)[0] && c.y <= floors.get(i)[1]) c.floor = i;
 		}
+		// two stacks at one spot that end up on the same floor are one square
+		Map<String, Column> spot = new LinkedHashMap<>();
+		List<Column> merged = new ArrayList<>();
+		for (Column c : columns) {
+			Column m = spot.putIfAbsent(c.dim + "|" + c.x + "|" + c.z + "|" + c.floor, c);
+			if (m == null) { merged.add(c); continue; }
+			m.barrels.addAll(c.barrels);
+			m.maxY = Math.max(m.maxY, c.maxY);
+		}
+		columns.clear();
+		columns.addAll(merged);
 		if (floor >= floors.size()) floor = 0;
 	}
 

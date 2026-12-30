@@ -1,0 +1,4 @@
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: C:\Users\slimm\Desktop\sctp\shoplogger-neoforge-26.3\src\main\java\com\snailtools\shoplogger\gui\data\WebDataClient.java uses unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.

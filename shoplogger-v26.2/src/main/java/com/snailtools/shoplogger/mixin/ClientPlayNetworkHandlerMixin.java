@@ -70,6 +70,7 @@ public abstract class ClientPlayNetworkHandlerMixin {
 	private void shoplogger$onSendCommand(String command, CallbackInfo ci) {
 		ShopAutoScanner.getInstance().onPlayerMayOpenScreen();
 		com.snailtools.shoplogger.storage.StorageScanner.getInstance().onPlayerMayOpenScreen();
+		com.snailtools.shoplogger.library.LibraryReports.onCommand();
 	}
 
 	@Inject(method = "sendUnattendedCommand", at = @At("HEAD"))

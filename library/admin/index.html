@@ -209,10 +209,12 @@
 		data.barrels.forEach(function(b){ b.rented.forEach(function(r){ out.push({ r: r, b: b }); }); });
 		return out.sort(function(a, b){ return String(a.r.since).localeCompare(String(b.r.since)); });
 	}
+	// staff scans only: a mod user's report doesn't check for missing copies
+	function staleScan(b){ return b.lastScanAt && (!b.lastStaffScanAt || Date.now() - Date.parse(b.lastStaffScanAt) > 3 * 86400000); }
 	function counts(){
 		var open = allOpen();
 		return {
-			attention: open.filter(function(x){ return x.r.overdue; }).length + data.barrels.filter(function(b){ return b.missing > 0 || !b.lastScanAt; }).length,
+			attention: open.filter(function(x){ return x.r.overdue; }).length + data.barrels.filter(function(b){ return b.missing > 0 || !b.lastScanAt || b.unaccounted > 0 || staleScan(b); }).length,
 			out: open.length, barrels: data.barrels.length, people: (data.people || []).length, activity: null, setup: null
 		};
 	}
@@ -251,13 +253,13 @@
 		var overdue = open.filter(function(x){ return x.r.overdue; });
 		var missing = data.barrels.filter(function(b){ return b.missing > 0; });
 		var unscanned = data.barrels.filter(function(b){ return !b.lastScanAt; });
-		var notIn = data.barrels.filter(function(b){ return b.status === "unavailable"; });
-		var stale = data.barrels.filter(function(b){ return b.lastScanAt && Date.now() - Date.parse(b.lastScanAt) > 3 * 86400000; });
+		var notIn = data.barrels.filter(function(b){ return b.unaccounted > 0; });
+		var stale = data.barrels.filter(staleScan);
 		return card("Overdue", "Checked out for more than " + data.overdueDays + " days.", outTable(overdue, "Nothing overdue."))
 			+ card("Missing", "Copies that are neither in their barrel, nor on a paper, nor checked out by hand.", missing.length ? barrelTable(missing, true) : '<div class="empty">Nothing missing.</div>')
-			+ (notIn.length ? card("Not in the barrel, no paper", "A mod user closed these barrels with a copy gone and no paper in its place. Only a staff scan marks a copy missing: walk past to check.", barrelTable(notIn)) : "")
+			+ (notIn.length ? card("Not in the barrel, no paper", "Copies that aren't in their barrel and aren't on a paper, and that a staff scan hasn't marked missing yet (mod users' reports never do). Walk past to check.", barrelTable(notIn)) : "")
 			+ (unscanned.length ? card("Not scanned yet", "Walk past these with scanning on (the same switch as shop scanning) to read them.", barrelTable(unscanned)) : "")
-			+ (stale.length ? card("Not scanned in 3+ days", "What these show may be out of date.", barrelTable(stale)) : "");
+			+ (stale.length ? card("Not scanned by staff in 3+ days", "What these show may be out of date, and only a staff scan finds missing copies.", barrelTable(stale)) : "");
 	}
 	function vOut(){
 		return card("Checked out", "Every copy out right now, oldest first. Check in by hand if the paper is gone but the scan hasn't seen it yet.",
@@ -268,7 +270,7 @@
 			list.map(function(b){
 				var st = { available: "Available", rented: "Rented out", missing: "Missing", unscanned: "Not scanned", empty: "No copies", unavailable: "Not in the barrel" }[b.status] || b.status;
 				return "<tr><td>" + icon(b.rareName) + esc(b.rareName) + (b.note ? '<div class="muted" style="font-size:12px">' + esc(b.note) + "</div>" : "") + "</td>" +
-					'<td><span class="pill ' + b.status + '">' + st + "</span>" + (b.missing ? ' <span class="late">' + b.missing + " missing " + ago(b.missingSince) + "</span>" : "") + "</td>" +
+					'<td><span class="pill ' + b.status + '">' + st + "</span>" + (b.status === "unavailable" && b.covered && !b.unaccounted ? ' <span class="muted">in the other barrel</span>' : "") + (b.missing ? ' <span class="late">' + b.missing + " missing " + ago(b.missingSince) + "</span>" : "") + "</td>" +
 					'<td class="num">' + b.present + '</td><td class="num">' + b.copies + "</td>" +
 					"<td>" + (b.rented.map(function(r){ return '<a href="#" data-person="' + esc(r.person) + '">' + esc(r.person) + "</a>" + (r.overdue ? ' <span class="late">' + ago(r.since) + "</span>" : ' <span class="muted">' + ago(r.since) + "</span>"); }).join(", ") || '<span class="muted">—</span>') +
 					(b.papers && b.papers.length ? '<div class="muted" style="font-size:12px">papers: ' + b.papers.map(esc).join(", ") + "</div>" : "") + "</td>" +

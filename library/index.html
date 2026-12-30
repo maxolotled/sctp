@@ -327,7 +327,14 @@
 		floors = [];
 		ys.forEach(function(y){ var f = floors[floors.length - 1]; if (!f || y - f.max > 3) floors.push({ min: y, max: y }); else f.max = y; });
 		cols.forEach(function(c){ c.floor = floors.findIndex(function(f){ return c.y >= f.min && c.y <= f.max; }); });
-		return cols;
+		// two stacks at one spot that end up on the same floor are one square
+		var out = [], seen = {};
+		cols.forEach(function(c){
+			var k = c.dim + "|" + c.x + "|" + c.z + "|" + c.floor, m = seen[k];
+			if (!m) { seen[k] = c; out.push(c); return; }
+			m.barrels = m.barrels.concat(c.barrels); m.maxY = Math.max(m.maxY, c.maxY);
+		});
+		return out;
 	}
 	function colStatus(c){
 		var any = function(fn){ return c.barrels.some(fn); };

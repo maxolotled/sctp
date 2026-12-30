@@ -112,7 +112,8 @@ public final class LibraryReminders {
 		if (!d.overdue()) return "due back today, by " + TIME.format(at);
 		long days = Duration.between(d.dueAt(), Instant.now()).toDays();
 		if (at.toLocalDate().equals(today)) return "overdue since " + TIME.format(at) + " today";
-		return "overdue by " + Math.max(1, days) + (days == 1 ? " day" : " days") + " (was due " + DATE.format(at) + ")";
+		long n = Math.max(1, days);
+		return "overdue by " + n + (n == 1 ? " day" : " days") + " (was due " + DATE.format(at) + ")";
 	}
 
 	private static void show(Minecraft mc, List<Due> due) {

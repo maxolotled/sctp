@@ -83,6 +83,7 @@ public final class LibraryReports {
 
 	/** A right-click on a block by you (InteractionMixin), never a scanner's own. */
 	public static void onUse(BlockPos pos) {
+		pending = null; // every click of yours replaces the one before
 		Minecraft mc = Minecraft.getInstance();
 		if (!isEnabled() || mc.level == null || known == null) return;
 		String w = world();
@@ -105,6 +106,7 @@ public final class LibraryReports {
 		if (menu == null || menu.containerId != containerId) return;
 		if (menu == openMenu) { read(); return; } // a refresh of the one that's open
 		if (pending == null) return;
+		if (SilentScreenCoordinator.isArmed()) { pending = null; return; } // a scanner's silent open, never yours
 		LibraryData.Barrel b = pending;
 		long at = pendingAt;
 		pending = null;
@@ -117,6 +119,11 @@ public final class LibraryReports {
 		openDim = mc.level.dimension().identifier().toString();
 		openMenu = menu;
 		read();
+	}
+
+	/** You sent a command (ClientPlayNetworkHandlerMixin): a window it opens isn't the barrel you clicked. */
+	public static void onCommand() {
+		pending = null;
 	}
 
 	/** One slot of an open container changed (ClientPlayNetworkHandlerMixin). */
